@@ -1,0 +1,344 @@
+<title>Daily puzzle</title>
+<style>
+  body { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 24px; padding: 20px; height: 100%; }
+  #wrap { display: grid; place-items: center; min-width: 0; min-height: 0; container-type: size; }
+  #grid { --c: calc(min(100cqw, 100cqh) / 13); display: grid; grid-template: calc(var(--c) * 2.9) repeat(10, var(--c)) / calc(var(--c) * 2.9) repeat(10, var(--c)); touch-action: none; }
+  .clue { display: flex; gap: calc(var(--c) * .16); font: 600 max(13px, calc(var(--c) * .34))/1.1 var(--font); color: var(--text); padding: calc(var(--c) * .16); font-variant-numeric: tabular-nums; border-radius: 8px; }
+  .clue.r { justify-content: flex-end; align-items: center; } .clue.c { flex-direction: column; justify-content: flex-end; align-items: center; gap: 1px; }
+  .clue.ok { color: var(--text-3); } .clue.hot { background: var(--glass-2); }
+  .cell { position: relative; height: auto; padding: 0; border-radius: 0; border: 0; background: rgba(255, 255, 255, .045); box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .13); transition: none; }
+  .cell:hover { background: rgba(255, 255, 255, .1); } .cell:active { transform: none; }
+  .cell.x5 { border-left: 2px solid rgba(255, 255, 255, .3); } .cell.y5 { border-top: 2px solid rgba(255, 255, 255, .3); }
+  .cell::after { content: ""; position: absolute; inset: 9%; border-radius: 18%; transform: scale(.4); opacity: 0; transition: transform .16s var(--ease), opacity .1s; }
+  .cell.on::after { opacity: 1; transform: none; background: linear-gradient(140deg, #fafafa, #b4b4bd); }
+  .cell.on.theirs::after { background: linear-gradient(140deg, #a9c5ff, #6d92dc); }
+  .cell.no::before, .cell.no::after { content: ""; position: absolute; inset: auto; left: 32%; top: 48.5%; width: 36%; height: 2px; background: var(--text-3); border-radius: 2px; opacity: 1; transform: rotate(45deg); }
+  .cell.no::after { transform: rotate(-45deg); }
+  .cell.bad { background: rgba(229, 72, 77, .4); } .cell.peer { box-shadow: inset 0 0 0 2px #8fb1f5; }
+  .cell:focus-visible { outline: 2px solid #fff; outline-offset: -2px; z-index: 2; }
+  .done .cell { box-shadow: none; background: transparent; border-color: transparent; pointer-events: none; } .done .cell.no::before, .done .cell.no::after { opacity: 0; }
+  .done .cell::after { inset: 3%; transition: transform .5s var(--ease), inset .5s; } .done .clue { opacity: .25; }
+  aside { display: flex; flex-direction: column; gap: 18px; min-height: 0; overflow-y: auto; padding: 4px; margin: -4px; }
+  .seg { display: flex; gap: 6px; } .seg button { flex: 1; padding: 0 8px; } .seg button[aria-pressed=true] { background: var(--glass-3); border-color: rgba(255, 255, 255, .4); }
+  #time { font-size: 34px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.02em; line-height: 1.15; }
+  .res { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 14px; } .res + .res { border-top: 1px solid var(--stroke); } .res span:last-child { color: var(--text-2); }
+  #days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 7px; } #days i { aspect-ratio: 1; border-radius: 28%; background: var(--glass-2); } #days i.got { background: linear-gradient(140deg, #fafafa, #a1a1aa); } #days i.today { outline: 1.5px solid rgba(255, 255, 255, .45); outline-offset: 2px; }
+  @media (max-width: 760px) { body { grid-template-columns: 1fr 200px; padding: 14px; gap: 14px; } }
+</style>
+<div id="wrap"><div id="grid" role="grid" aria-label="Puzzle"></div></div>
+<aside>
+  <div><h1 id="title">Daily puzzle</h1><p class="muted small" id="date"></p></div>
+  <div class="seg" id="modes" hidden><button id="mOwn">On my own</button><button id="mUs">Together</button></div>
+  <div><div id="time"></div><p class="muted small" id="note" role="status"></p></div>
+  <div class="seg" id="tools"><button id="tFill" title="Left mouse button, or Space">Fill</button><button id="tNo" title="Right mouse button, or X">Mark empty</button></div>
+  <button id="check" title="Shows squares that are wrong">Check</button>
+  <div id="results"></div>
+  <div class="col"><div class="row spread"><h3 id="streak"></h3></div><div id="days" aria-hidden="true"></div></div>
+  <p class="muted small">The numbers say how many squares in a row are filled, in order. Two numbers have at least one empty square between them.</p>
+</aside>
+
+<script id="rules">
+// ---------- the puzzle of a day: worked out from the date, the same everywhere ----------
+const Puzzle = (() => {
+  const N = 10;
+  function randomFrom(text) {
+    let h = 2166136261;
+    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+    return () => { h = (h + 0x6D2B79F5) | 0; let t = Math.imul(h ^ (h >>> 15), 1 | h); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  const clue = (line) => { const out = []; let n = 0; for (const x of [...line, 0]) { if (x === 1) n++; else if (n) { out.push(n); n = 0; } } return out.length ? out : [0]; };
+  const lineOf = (g, k) => Array.from({ length: N }, (_, i) => (k < N ? g[k * N + i] : g[i * N + k - N])); // rows, then columns
+  const cluesOf = (g) => Array.from({ length: 2 * N }, (_, k) => clue(lineOf(g, k)));
+  const ways = new Map();
+  function placings(c) { // every way a line can be filled, as bits
+    const id = c.join();
+    if (!ways.has(id)) {
+      const out = [];
+      const put = (i, at, bits) => {
+        if (i === c.length) { out.push(bits); return; }
+        const rest = c.slice(i + 1).reduce((n, x) => n + x + 1, 0);
+        for (let s = at; s + c[i] + rest <= N; s++) put(i + 1, s + c[i] + 1, bits | (((1 << c[i]) - 1) << s));
+      };
+      if (c[0] === 0) out.push(0); else put(0, 0, 0);
+      ways.set(id, out);
+    }
+    return ways.get(id);
+  }
+  /** Solve by reasoning along one line at a time. null if that isn't enough, so every puzzle can be done without guessing. */
+  function solve(clues) {
+    const yes = new Array(2 * N).fill(0);
+    const no = new Array(2 * N).fill(0);
+    for (let rounds = 1, more = true; more; rounds++) {
+      more = false;
+      for (let k = 0; k < 2 * N; k++) {
+        let all = (1 << N) - 1;
+        let any = 0;
+        for (const w of placings(clues[k])) if ((w & yes[k]) === yes[k] && !(w & no[k])) { all &= w; any |= w; }
+        for (let i = 0; i < N; i++) {
+          const bit = 1 << i;
+          const cross = k < N ? N + i : i;
+          const back = 1 << (k % N);
+          if (all & bit && !(yes[k] & bit)) { yes[k] |= bit; yes[cross] |= back; more = true; }
+          if (!(any & bit) && !(no[k] & bit)) { no[k] |= bit; no[cross] |= back; more = true; }
+        }
+      }
+      if (!more) return yes.slice(0, N).every((y, i) => (y | no[i]) === (1 << N) - 1) ? { rounds, grid: Array.from({ length: N * N }, (_, i) => (yes[Math.floor(i / N)] >> (i % N)) & 1) } : null;
+    }
+    return null;
+  }
+  const kept = new Map();
+  function of(day) {
+    if (kept.has(day)) return kept.get(day);
+    const random = randomFrom(`yinsi puzzle ${day}`);
+    let best = null;
+    for (let n = 0, found = 0; found < 4 && n < 4000; n++) {
+      // Blotches rather than dust, and often mirrored: more like a picture.
+      const mirror = random() < .6;
+      let g = Array.from({ length: N * N }, () => (random() < .54 ? 1 : 0));
+      if (mirror) g = g.map((v, i) => (i % N < N / 2 ? v : g[i - (i % N) + N - 1 - (i % N)]));
+      g = g.map((v, i) => { const x = i % N; const y = Math.floor(i / N); let s = v * 1.6; let c = 1.6; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (x + a >= 0 && x + a < N && y + b >= 0 && y + b < N) { s += g[(y + b) * N + x + a]; c++; } return s / c > .52 ? 1 : 0; });
+      const clues = cluesOf(g);
+      if (clues.some((c) => c[0] === 0)) continue;
+      const got = solve(clues);
+      if (!got) continue;
+      found++;
+      if (!best || got.rounds > best.rounds) best = { clues, grid: g, rounds: got.rounds }; // the hardest of a few
+    }
+    if (kept.size > 20) kept.clear();
+    kept.set(day, best);
+    return best;
+  }
+
+  const DAY = 86_400_000;
+  const real = (day, at) => typeof day === 'string' && /^\d{4}-\d\d-\d\d$/.test(day) && Math.abs(Date.parse(`${day}T12:00:00Z`) - at) < 1.6 * DAY;
+  const board = () => ({ cells: '0'.repeat(N * N), by: '0'.repeat(N * N), ms: 0, at: 0, checks: 0, done: false });
+  /** Fill squares on a board. The time only counts gaps up to a minute, so a break costs little. */
+  function fill(b, day, a, i) {
+    if (b.done) throw new Error('This one is solved');
+    b.ms += b.at ? Math.max(0, Math.min(60_000, i.at - b.at)) : 0;
+    b.at = i.at;
+    if (a.t === 'check') { b.checks++; return; }
+    if (![0, 1, 2].includes(a.v) || !Array.isArray(a.cells) || !a.cells.length || a.cells.length > N * N || !a.cells.every((c) => Number.isInteger(c) && c >= 0 && c < N * N)) throw new Error('Not a square');
+    const cells = [...b.cells];
+    const by = [...b.by];
+    for (const c of a.cells) { cells[c] = String(a.v); by[c] = i.by === 'p2' ? '2' : '1'; }
+    b.cells = cells.join('');
+    b.by = by.join('');
+    b.done = of(day).grid.every((v, k) => v === (cells[k] === '1' ? 1 : 0));
+  }
+  /** The board for a day; only the latest two are kept. */
+  function boardOf(s, day) {
+    if (!s.boards[day]) {
+      const newest = Object.keys(s.boards).sort().pop();
+      if (newest && day < newest && Object.keys(s.boards).length > 1) throw new Error('That puzzle is over');
+      s.boards[day] = board();
+      for (const old of Object.keys(s.boards).sort().slice(0, -2)) delete s.boards[old];
+    }
+    return s.boards[day];
+  }
+  const own = {
+    initial: { boards: {}, solved: {} },
+    reduce(s, a, i) {
+      if (!real(a.day, i.at)) throw new Error('Not today\'s puzzle');
+      if (a.t === 'together') { if (s.solved[a.day]) throw new Error('Already counted'); s.solved[a.day] = 1; return; }
+      if (a.t !== 'set' && a.t !== 'check') throw new Error('Unknown action');
+      const b = boardOf(s, a.day);
+      fill(b, a.day, a, i);
+      if (b.done) s.solved[a.day] = 1;
+    },
+  };
+  const us = {
+    initial: { boards: {}, results: {} },
+    reduce(s, a, i) {
+      if (!real(a.day, i.at)) throw new Error('Not today\'s puzzle');
+      if (a.t === 'result') {
+        const r = s.results[a.day] || (s.results[a.day] = {});
+        if (r[i.by] || !Number.isFinite(a.ms) || a.ms < 0) throw new Error('Already in');
+        r[i.by] = { ms: Math.round(a.ms), checks: Math.max(0, Math.min(999, a.checks | 0)) };
+        for (const old of Object.keys(s.results).sort().slice(0, -30)) delete s.results[old];
+        return;
+      }
+      if (a.t !== 'set' && a.t !== 'check') throw new Error('Unknown action');
+      fill(boardOf(s, a.day), a.day, a, i);
+    },
+  };
+  // UTC, not this computer's own date: two people in different time zones must be on the same puzzle.
+  const dayOf = (d) => d.toISOString().slice(0, 10);
+  const endOf = (day) => Date.parse(`${day}T00:00:00Z`) + DAY;
+  const before = (day, n = 1) => new Date(Date.parse(`${day}T12:00:00Z`) - n * DAY).toISOString().slice(0, 10);
+  const streak = (solved, today) => { let d = solved[today] ? today : before(today); let n = 0; while (solved[d]) { n++; d = before(d); } return n; };
+  return { N, of, solve, clue, cluesOf, lineOf, own, us, board, dayOf, endOf, before, streak };
+})();
+</script>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const make = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter(Boolean)); return n; };
+const { N } = Puzzle;
+let day = Puzzle.dayOf(new Date());
+let mode = 'own';
+let tool = 1;
+let bad = [];
+let peerCell = -1;
+let stroke = null;
+const pending = new Map(); // squares painted here, not confirmed yet
+const own = yinsi.open({ space: 'private', ...Puzzle.own, change: () => draw() });
+const us = yinsi.open({ ...Puzzle.us, change: () => draw() });
+const store = () => (mode === 'us' ? us : own);
+const boardNow = () => store().state.boards[day] || Puzzle.board();
+const clock = (ms) => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
+// ---------- the grid ----------
+const clues = [];
+const cells = [];
+$('#grid').append(make('div'));
+for (let i = 0; i < N; i++) { clues[N + i] = make('div', { className: 'clue c' }); $('#grid').append(clues[N + i]); }
+for (let y = 0; y < N; y++) {
+  clues[y] = make('div', { className: 'clue r' });
+  $('#grid').append(clues[y]);
+  for (let x = 0; x < N; x++) {
+    const i = y * N + x;
+    cells[i] = make('button', { className: 'cell', tabIndex: i ? -1 : 0 });
+    cells[i].dataset.i = i;
+    $('#grid').append(cells[i]);
+  }
+}
+let clueDay = '';
+function drawClues() {
+  if (clueDay === day) return;
+  clueDay = day;
+  Puzzle.of(day).clues.forEach((c, k) => { clues[k].replaceChildren(...c.map((n) => make('span', { textContent: n }))); clues[k].setAttribute('aria-label', `${k < N ? 'Row' : 'Column'} ${(k % N) + 1}: ${c.join(', ')}`); });
+}
+const valueAt = (b, i) => (pending.has(i) ? pending.get(i) : Number(b.cells[i]));
+
+let told = false;
+function draw() {
+  drawClues();
+  if (!yinsi.together) mode = 'own';
+  const b = boardNow();
+  const grid = Array.from({ length: N * N }, (_, i) => valueAt(b, i));
+  $('#grid').className = b.done ? 'done' : '';
+  cells.forEach((n, i) => {
+    const v = grid[i];
+    n.className = `cell${i % N === 5 ? ' x5' : ''}${Math.floor(i / N) === 5 ? ' y5' : ''}${v === 1 ? ' on' : v === 2 ? ' no' : ''}${v === 1 && mode === 'us' && !pending.has(i) && b.by[i] === (yinsi.other === 'p2' ? '2' : '1') ? ' theirs' : ''}${bad.includes(i) ? ' bad' : ''}${mode === 'us' && i === peerCell && !b.done ? ' peer' : ''}`;
+    n.setAttribute('aria-label', `Row ${Math.floor(i / N) + 1}, column ${(i % N) + 1}: ${['open', 'filled', 'marked empty'][v]}`);
+  });
+  const want = Puzzle.of(day).clues;
+  clues.forEach((n, k) => n.classList.toggle('ok', Puzzle.clue(Puzzle.lineOf(grid, k)).join() === want[k].join()));
+  $('#date').textContent = new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  $('#modes').hidden = !yinsi.together;
+  $('#mOwn').setAttribute('aria-pressed', mode === 'own'); $('#mUs').setAttribute('aria-pressed', mode === 'us');
+  $('#tFill').setAttribute('aria-pressed', tool === 1); $('#tNo').setAttribute('aria-pressed', tool === 2);
+  $('#tools').hidden = b.done; $('#check').hidden = b.done; $('#check').disabled = !b.at;
+  $('#note').textContent = b.done ? `Solved${b.checks ? ` with ${b.checks} ${b.checks === 1 ? 'check' : 'checks'}` : ''}. The next one comes at ${new Date(Puzzle.endOf(day)).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}.`
+    : mode === 'us' ? (yinsi.here ? `${yinsi.names[yinsi.other]} is here. Fill it in together.` : `One board for you and ${yinsi.names[yinsi.other]}.`) : '';
+  drawTime();
+  drawResults();
+  drawDays();
+  if (b.done && mode === 'us' && !own.state.solved[day]) own.act({ t: 'together', day }).catch(() => {});
+}
+function drawTime() {
+  const b = boardNow();
+  $('#time').textContent = clock(b.ms + (b.at && !b.done ? Math.max(0, Math.min(60_000, Date.now() - b.at)) : 0));
+}
+function drawResults() {
+  const mine = own.state.boards[day];
+  const r = us.state.results[day] || {};
+  // Your own result goes to the other person once you're done.
+  if (mine && mine.done && yinsi.together && !r[yinsi.me] && !told) { told = true; us.act({ t: 'result', day, ms: mine.ms, checks: mine.checks }).catch(() => {}); }
+  const shown = yinsi.together && mode === 'own' ? [
+    ['You', mine && mine.done ? clock(mine.ms) : 'Not yet'],
+    [yinsi.names[yinsi.other], r[yinsi.other] ? (mine && mine.done ? clock(r[yinsi.other].ms) : 'Solved') : 'Not yet'],
+  ] : [];
+  $('#results').replaceChildren(...shown.map(([a, c]) => make('div', { className: 'res' }, make('span', { textContent: a }), make('span', { textContent: c }))));
+}
+function drawDays() {
+  const { solved } = own.state;
+  const n = Puzzle.streak(solved, day);
+  $('#streak').textContent = n ? `${n} ${n === 1 ? 'day' : 'days'} in a row` : 'Last two weeks';
+  $('#days').replaceChildren(...Array.from({ length: 14 }, (_, i) => { const d = Puzzle.before(day, 13 - i); return make('i', { className: `${solved[d] ? 'got' : ''}${d === day ? ' today' : ''}` }); }));
+  const last = Object.keys(solved).sort().pop();
+  yinsi.status(last ? `Last solved ${new Date(`${last}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}` : '');
+}
+
+// ---------- painting ----------
+function paint(i) {
+  if (!stroke || i < 0 || stroke.cells.has(i)) return;
+  // A stroke only changes squares like the one it began on, so it can't wipe other marks.
+  if (valueAt(boardNow(), i) !== stroke.from) return;
+  stroke.cells.add(i);
+  pending.set(i, stroke.v);
+  draw();
+}
+function finish() {
+  if (!stroke) return;
+  const s = stroke;
+  stroke = null;
+  if (s.cells.size) send([...s.cells], s.v);
+}
+function send(list, v) {
+  bad = [];
+  list.forEach((c) => pending.set(c, v));
+  store().act({ t: 'set', day, cells: list, v }).catch(() => {}).finally(() => { if (!stroke) pending.clear(); else list.forEach((c) => { if (!stroke.cells.has(c)) pending.delete(c); }); draw(); });
+}
+const cellAt = (e) => { const n = document.elementFromPoint(e.clientX, e.clientY); return n && n.classList.contains('cell') ? Number(n.dataset.i) : -1; };
+$('#grid').addEventListener('pointerdown', (e) => {
+  const i = cellAt(e);
+  if (i < 0 || boardNow().done || (e.button !== 0 && e.button !== 2)) return;
+  const want = e.button === 2 ? 2 : tool;
+  const from = valueAt(boardNow(), i);
+  stroke = { from, v: from === want ? 0 : want, cells: new Set() };
+  paint(i);
+});
+let hover = -1;
+addEventListener('pointermove', (e) => {
+  const i = cellAt(e);
+  if (i === hover) return;
+  hover = i;
+  clues.forEach((n, k) => n.classList.toggle('hot', i >= 0 && (k === Math.floor(i / N) || k === N + (i % N))));
+  if (mode === 'us' && yinsi.here) yinsi.live({ c: i });
+  paint(i);
+});
+addEventListener('pointerup', finish);
+addEventListener('pointercancel', finish);
+addEventListener('contextmenu', (e) => e.preventDefault());
+$('#grid').addEventListener('keydown', (e) => {
+  const i = Number(e.target.dataset.i);
+  if (Number.isNaN(i)) return;
+  const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -N, ArrowDown: N }[e.key];
+  if (d) {
+    e.preventDefault();
+    const n = i + d;
+    if (n < 0 || n >= N * N || (Math.abs(d) === 1 && Math.floor(n / N) !== Math.floor(i / N))) return;
+    cells[i].tabIndex = -1; cells[n].tabIndex = 0; cells[n].focus();
+    return;
+  }
+  const want = e.key === ' ' || e.key === 'Enter' ? tool : e.key.toLowerCase() === 'x' ? 2 : 0;
+  if (!want || boardNow().done) return;
+  e.preventDefault();
+  send([i], valueAt(boardNow(), i) === want ? 0 : want);
+});
+
+$('#tFill').onclick = () => { tool = 1; draw(); };
+$('#tNo').onclick = () => { tool = 2; draw(); };
+$('#mOwn').onclick = () => { mode = 'own'; bad = []; draw(); };
+$('#mUs').onclick = () => { mode = 'us'; bad = []; draw(); };
+$('#check').onclick = async () => {
+  await store().act({ t: 'check', day }).catch(() => {});
+  const b = boardNow();
+  bad = Puzzle.of(day).grid.flatMap((v, i) => ((b.cells[i] === '1' && !v) || (b.cells[i] === '2' && v) ? [i] : []));
+  draw();
+  if (!bad.length) $('#note').textContent = 'Everything so far is right.';
+};
+yinsi.on('live', (d) => { const c = d && Number.isInteger(d.c) && d.c >= 0 && d.c < N * N ? d.c : -1; if (c !== peerCell) { peerCell = c; if (mode === 'us') draw(); } });
+yinsi.on('people', () => { if (!yinsi.here) peerCell = -1; draw(); });
+setInterval(() => {
+  const now = Puzzle.dayOf(new Date());
+  if (now !== day && !stroke) { day = now; bad = []; told = false; draw(); } else drawTime();
+}, 1000);
+Promise.all([own.ready, us.ready]).then(() => {
+  const u = us.state.boards[day];
+  if (yinsi.together && u && !u.done && !own.state.boards[day]) mode = 'us'; // they've started one together
+  draw();
+});
+</script>

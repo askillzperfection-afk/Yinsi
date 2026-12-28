@@ -1,0 +1,403 @@
+<title>Air hockey</title>
+<style>
+  body { height: 100%; display: flex; flex-direction: column; padding: 16px 20px 20px; gap: 14px; overflow: hidden; }
+  header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 18px; flex: none; }
+  .side { display: flex; align-items: center; gap: 11px; font-weight: 600; min-width: 0; } .side span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .side.b { justify-content: flex-end; }
+  .side i { width: 13px; height: 13px; border-radius: 50%; flex: none; background: linear-gradient(140deg, #fff, #a1a1aa); } .side.b i { background: linear-gradient(140deg, #a9c5ff, #5f86d6); }
+  #score { font-size: 34px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: .02em; line-height: 1; }
+  #wrap { flex: 1; min-height: 0; position: relative; }
+  canvas { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border-radius: 26px; touch-action: none; }
+  canvas.playing { cursor: none; }
+  #over { position: absolute; inset: 0; display: grid; place-items: center; } #over .card { width: min(420px, 94%); background: rgb(var(--tone-20)); padding: 28px; }
+  .seg { display: flex; gap: 6px; } .seg button { flex: 1; padding: 0 8px; } .seg button[aria-pressed=true] { background: var(--glass-3); border-color: rgba(255, 255, 255, .4); }
+  .tools { display: flex; gap: 8px; justify-content: center; flex: none; } .tools button { height: 34px; font-size: 13px; }
+</style>
+<header><div class="side a"><i></i><span id="nameA"></span></div><div id="score" role="status">0 : 0</div><div class="side b"><span id="nameB"></span><i></i></div></header>
+<div id="wrap"><canvas id="table"></canvas><div id="over"><div class="card col" id="card"></div></div></div>
+<div class="tools"><button class="quiet" id="menuBtn">Change game</button><button class="quiet" id="soundBtn" aria-pressed="true">Sound on</button></div>
+
+<script id="rules">
+// ---------- the table ----------
+// Everyone sees themselves on the left. Lengths are in table units, time in seconds.
+const Hockey = (() => {
+  const W = 200; const H = 110; const R = 5.4; const P = 8.6; const GOAL = 42; const MAX = 330; const PMAX = 700;
+  const serve = () => ({ x: W * .3, y: H / 2, vx: 0, vy: 0 });
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const inGoal = (y) => Math.abs(y - H / 2) < GOAL / 2 - R * .5;
+  const flip = (o) => ({ ...o, x: W - o.x, y: H - o.y, ...(o.vx === undefined ? {} : { vx: -o.vx || 0, vy: -o.vy || 0 }) });
+
+  /** Move a paddle towards where it is wanted, inside its own half. */
+  function movePaddle(p, to, dt, right, max = PMAX) {
+    const tx = clamp(to.x, right ? W / 2 + P : P, right ? W - P : W / 2 - P);
+    const ty = clamp(to.y, P, H - P);
+    const dx = tx - p.x; const dy = ty - p.y;
+    const d = Math.hypot(dx, dy);
+    const k = d > max * dt ? (max * dt) / d : 1;
+    p.vx = (dx * k) / dt; p.vy = (dy * k) / dt;
+    p.x += dx * k; p.y += dy * k;
+  }
+  function hit(k, p) {
+    let nx = k.x - p.x; let ny = k.y - p.y;
+    let d = Math.hypot(nx, ny);
+    if (d >= R + P) return 0;
+    if (d < 1e-6) { nx = 1; ny = 0; d = 1; }
+    nx /= d; ny /= d;
+    k.x = p.x + nx * (R + P); k.y = p.y + ny * (R + P);
+    // Squeezed against a wall: the paddle gives way, never the wall.
+    const y = clamp(k.y, R, H - R);
+    const x = inGoal(k.y) ? k.x : clamp(k.x, R, W - R);
+    if (x !== k.x || y !== k.y) { k.x = x; k.y = y; const e = Math.hypot(k.x - p.x, k.y - p.y) || 1; if (e < R + P) { p.x = k.x - ((k.x - p.x) / e) * (R + P); p.y = k.y - ((k.y - p.y) / e) * (R + P); } }
+    const rel = (k.vx - p.vx) * nx + (k.vy - p.vy) * ny;
+    if (rel >= 0) return 0;
+    k.vx -= 1.85 * rel * nx; k.vy -= 1.85 * rel * ny;
+    return Math.min(1, -rel / 300);
+  }
+  /** One small step of the puck. Returns { goal: 'left' | 'right' | '', knock: 0..1 }. */
+  function step(k, paddles, dt) {
+    let knock = 0;
+    k.x += k.vx * dt; k.y += k.vy * dt;
+    const slow = Math.exp(-.22 * dt);
+    k.vx *= slow; k.vy *= slow;
+    if (k.y < R) { k.y = R; if (k.vy < 0) { knock = Math.min(1, -k.vy / 300); k.vy *= -.92; } }
+    if (k.y > H - R) { k.y = H - R; if (k.vy > 0) { knock = Math.min(1, k.vy / 300); k.vy *= -.92; } }
+    if (!inGoal(k.y)) {
+      if (k.x < R && k.x > -R) { k.x = R; if (k.vx < 0) { knock = Math.min(1, -k.vx / 300); k.vx *= -.92; } }
+      if (k.x > W - R && k.x < W + R) { k.x = W - R; if (k.vx > 0) { knock = Math.min(1, k.vx / 300); k.vx *= -.92; } }
+    }
+    for (const p of paddles) knock = Math.max(knock, hit(k, p));
+    const v = Math.hypot(k.vx, k.vy);
+    if (v > MAX) { k.vx *= MAX / v; k.vy *= MAX / v; }
+    return { goal: k.x < -R ? 'left' : k.x > W + R ? 'right' : '', knock };
+  }
+
+  /**
+   * Where the computer wants its paddle (it plays on the right).
+   * speed: how fast it gets about; hit: how hard it shoots; sway: how badly it misjudges, in units.
+   */
+  const LEVELS = [null, { speed: 70, hit: 120, sway: 24 }, { speed: 100, hit: 190, sway: 20 }, { speed: 150, hit: 290, sway: 15 }];
+  function computer(k, p, level, t) {
+    const L = LEVELS[level];
+    const sway = (Math.sin(t * 1.9) + Math.sin(t * .83 + 1) + Math.sin(t * 3.7 + 2) * .5) * L.sway * .5;
+    if (k.x > W / 2 + 1 && k.vx < 90) { // it can be reached: get behind it and shoot, off the wall now and then
+      const wall = Math.sin(t * .7) > .45 ? 1 : Math.sin(t * .7) < -.45 ? -1 : 0;
+      const side = (Math.sin(t * 1.3) > 0 ? 1 : -1) * GOAL * .28; // towards a corner
+      const gy = wall ? H / 2 + wall * (H - 2 * R) + side : H / 2 + side + sway * .4;
+      const d = Math.hypot(k.x, gy - k.y);
+      const dx = -k.x / d; const dy = (gy - k.y) / d;
+      const bx = k.x + k.vx * .06 - dx * (R + P + 3); const by = k.y + k.vy * .06 - dy * (R + P + 3);
+      if (p.x < k.x + 3) return { x: W - P, y: k.y + (k.y > H / 2 ? -1 : 1) * (R + P + 4), max: L.speed * 1.5 }; // go around it first
+      if (Math.hypot(p.x - bx, p.y - by) > 6 && Math.hypot(p.x - k.x, p.y - k.y) > R + P + 1 && k.x < W * .86) return { x: bx, y: by, max: L.speed * 1.4 };
+      return { x: k.x + dx * 6, y: k.y + dy * 6 + sway * .1, max: L.hit };
+    }
+    let y = H / 2 + (k.y - H / 2) * .5;
+    if (k.vx > 40) { // where will it come?
+      y = k.y + (k.vy * (W * .9 - k.x)) / k.vx;
+      const span = H - 2 * R;
+      let m = (((y - R) % (2 * span)) + 2 * span) % (2 * span);
+      if (m > span) m = 2 * span - m;
+      y = clamp(m + R, H / 2 - GOAL * .6, H / 2 + GOAL * .6);
+    }
+    return { x: W * .9, y: y + sway, max: L.speed };
+  }
+
+  /**
+   * Two computers, one puck. Whoever's half it is in decides where it is, so
+   * your own hits never wait for the line. `n` counts the handovers: the higher
+   * one is the truth. Each side works in its own view and flips what arrives.
+   */
+  function rink(first) {
+    return {
+      n: 0, mine: first, puck: first ? serve() : flip(serve()), hold: 1, // seconds before it can move
+      /** Advance. Returns what happened, for sound and score. */
+      run(paddle, dt) {
+        const out = { goal: false, knock: 0, handed: false };
+        if (this.hold > 0) { this.hold -= dt; if (this.mine && this.hold <= 0) hit(this.puck, paddle); return out; }
+        const r = step(this.puck, this.mine ? [paddle] : [], dt);
+        out.knock = r.knock;
+        if (!this.mine) { if (r.goal) { this.puck.vx = 0; this.puck.vy = 0; this.puck.x = clamp(this.puck.x, R, W - R); } return out; }
+        if (r.goal === 'left') { out.goal = true; this.n++; this.puck = serve(); this.hold = 1.1; } else if (this.puck.x > W / 2 && this.puck.vx > 0) { this.n++; this.mine = false; out.handed = true; }
+        return out;
+      },
+      packet(paddle) {
+        const f = (v) => Math.round(v * 100) / 100;
+        const k = this.puck;
+        return { n: this.n, mine: this.mine, hold: f(Math.max(0, this.hold)), k: [f(k.x), f(k.y), f(k.vx), f(k.vy)], p: [f(paddle.x), f(paddle.y)] };
+      },
+      /** What the other side sent. Returns their paddle in our view, or null if it makes no sense. */
+      take(m) {
+        const num = (l, n) => Array.isArray(l) && l.length === n && l.every((v) => Number.isFinite(v) && Math.abs(v) < 2000);
+        if (!m || !Number.isSafeInteger(m.n) || m.n < 0 || !num(m.k, 4) || !num(m.p, 2)) return null;
+        if (m.n > this.n || (m.n === this.n && !this.mine && m.mine === true)) {
+          this.n = m.n;
+          this.mine = m.mine !== true;
+          this.puck = flip({ x: clamp(m.k[0], -R, W + R), y: clamp(m.k[1], R, H - R), vx: clamp(m.k[2], -MAX, MAX), vy: clamp(m.k[3], -MAX, MAX) });
+          this.hold = clamp(Number(m.hold) || 0, 0, 2);
+        }
+        return flip({ x: m.p[0], y: m.p[1] });
+      },
+    };
+  }
+
+  /** The score. A goal is reported by the one who let it in. */
+  const TO = 7;
+  const us = {
+    initial: { score: { p1: 0, p2: 0 }, over: '', wins: { p1: 0, p2: 0 } },
+    reduce(s, a, i) {
+      const them = i.by === 'p1' ? 'p2' : 'p1';
+      if (a.t === 'goal') {
+        if (s.over) throw new Error('This game is over');
+        if (++s.score[them] >= TO) { s.over = them; s.wins[them]++; }
+      } else if (a.t === 'again') {
+        if (!s.over) throw new Error('A game is going on');
+        s.score = { p1: 0, p2: 0 }; s.over = '';
+      } else throw new Error('Unknown action');
+    },
+  };
+  const own = { initial: { level: 2, won: 0, lost: 0 }, reduce(s, a) { if (a.t === 'level' && [1, 2, 3].includes(a.level)) s.level = a.level; else if (a.t === 'end') { if (a.won) s.won++; else s.lost++; } else throw new Error('Unknown action'); } };
+  return { W, H, R, P, GOAL, TO, MAX, serve, step, movePaddle, computer, rink, flip, us, own, clamp };
+})();
+</script>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const make = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter(Boolean)); return n; };
+const { W, H, R, P, GOAL, TO } = Hockey;
+const canvas = $('#table');
+const ctx = canvas.getContext('2d', { alpha: false });
+let mode = ''; // 'us', 'cpu', or '' at the menu
+let me = { x: W * .15, y: H / 2, vx: 0, vy: 0 };
+let foe = { x: W * .85, y: H / 2, vx: 0, vy: 0 };
+let aim = { x: me.x, y: me.y };
+let foeAim = { ...foe };
+let rink = null;
+let puck = Hockey.serve();
+let shown = { ...puck };
+let gap = { x: 0, y: 0 }; // what is left of a jump after the puck changes hands
+let hold = 0;
+let score = [0, 0];
+let ended = false;
+let heard = 0; // when their last packet came
+let flash = 0;
+let flashSide = 0;
+let keys = new Set();
+
+const us = yinsi.open({ ...Hockey.us, change: () => { if (mode === 'us') sync(); else if (!mode) menu(); } });
+const own = yinsi.open({ space: 'private', ...Hockey.own, change: () => { if (!mode) menu(); } });
+
+// ---------- sound: short knocks, made here ----------
+let audio = null;
+let sound = true;
+function knock(v, freq = 190) {
+  if (!sound || !audio || v < .04) return;
+  const o = audio.createOscillator(); const g = audio.createGain(); const t = audio.currentTime;
+  o.type = 'triangle'; o.frequency.setValueAtTime(freq * (1 + v * .5), t); o.frequency.exponentialRampToValueAtTime(freq * .5, t + .07);
+  g.gain.setValueAtTime(.05 + v * .16, t); g.gain.exponentialRampToValueAtTime(.0001, t + .09);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .1);
+}
+addEventListener('pointerdown', () => { if (!audio) audio = new AudioContext(); });
+$('#soundBtn').onclick = () => { sound = !sound; $('#soundBtn').textContent = sound ? 'Sound on' : 'Sound off'; $('#soundBtn').setAttribute('aria-pressed', sound); };
+
+// ---------- drawing ----------
+let scale = 1;
+let backdrop = null;
+function resize() {
+  const box = $('#wrap').getBoundingClientRect();
+  const css = Math.max(.5, Math.min(box.width / W, box.height / H));
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  canvas.style.width = `${W * css}px`; canvas.style.height = `${H * css}px`;
+  canvas.width = Math.round(W * css * dpr); canvas.height = Math.round(H * css * dpr);
+  scale = canvas.width / W;
+  backdrop = make('canvas', { width: canvas.width, height: canvas.height });
+  const c = backdrop.getContext('2d');
+  c.scale(scale, scale);
+  const g = c.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, '#1d1d22'); g.addColorStop(.5, '#141418'); g.addColorStop(1, '#171b25');
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  c.strokeStyle = 'rgba(255,255,255,.13)'; c.lineWidth = .7;
+  c.beginPath(); c.moveTo(W / 2, 0); c.lineTo(W / 2, H); c.stroke();
+  c.beginPath(); c.arc(W / 2, H / 2, 17, 0, 7); c.stroke();
+  for (const [x, col] of [[0, 'rgba(244,244,245,.75)'], [W, 'rgba(143,177,245,.85)']]) {
+    c.strokeStyle = 'rgba(255,255,255,.1)'; c.beginPath(); c.arc(x, H / 2, GOAL * .62, 0, 7); c.stroke();
+    c.strokeStyle = col; c.lineWidth = 2.4; c.beginPath(); c.moveTo(x, H / 2 - GOAL / 2); c.lineTo(x, H / 2 + GOAL / 2); c.stroke(); c.lineWidth = .7;
+  }
+  draw();
+}
+function disc(x, y, r, a, b, inner) {
+  ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.arc(x + .6, y + 1.3, r, 0, 7); ctx.fill();
+  const g = ctx.createLinearGradient(x - r, y - r, x + r, y + r);
+  g.addColorStop(0, a); g.addColorStop(1, b);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  if (inner) { ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.arc(x, y, r * .5, 0, 7); ctx.fill(); }
+}
+const trail = [];
+function draw() {
+  if (!backdrop) return;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(backdrop, 0, 0);
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  if (flash > 0) { ctx.fillStyle = flashSide < 0 ? `rgba(143,177,245,${flash * .16})` : `rgba(255,255,255,${flash * .13})`; ctx.fillRect(0, 0, W, H); }
+  trail.forEach((t, i) => { ctx.fillStyle = `rgba(255,255,255,${(i / trail.length) * .13})`; ctx.beginPath(); ctx.arc(t.x, t.y, R * (.45 + (i / trail.length) * .5), 0, 7); ctx.fill(); });
+  disc(me.x, me.y, P, '#ffffff', '#9a9aa4', true);
+  if (mode !== 'us' || linked()) disc(foe.x, foe.y, P, '#a9c5ff', '#5177c4', true);
+  disc(shown.x, shown.y, R, '#ffe2a8', '#e0a63c');
+}
+
+// ---------- playing ----------
+const linked = () => performance.now() - heard < 900;
+const running = () => (mode === 'cpu' ? !ended : mode === 'us' && linked() && !us.state.over);
+function pointer(e) { const b = canvas.getBoundingClientRect(); aim = { x: ((e.clientX - b.left) / b.width) * W, y: ((e.clientY - b.top) / b.height) * H }; }
+addEventListener('pointermove', pointer);
+addEventListener('pointerdown', pointer);
+const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], a: [-1, 0], d: [1, 0], w: [0, -1], s: [0, 1] };
+addEventListener('keydown', (e) => { if (ARROWS[e.key] && mode) { keys.add(e.key); e.preventDefault(); } if (e.key === 'Escape' && mode) menu(true); });
+addEventListener('keyup', (e) => keys.delete(e.key));
+addEventListener('blur', () => keys.clear());
+
+let last = 0;
+let sent = 0;
+let clock = 0;
+const STEP = 1 / 240;
+let left = 0;
+let caption = '';
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - last) / 1000 || 0);
+  last = now;
+  if (!mode) return;
+  if (keys.size) {
+    let x = 0; let y = 0;
+    for (const k of keys) { x += ARROWS[k][0]; y += ARROWS[k][1]; }
+    aim = { x: Hockey.clamp(me.x + x * 200 * .05, P, W / 2 - P), y: Hockey.clamp(me.y + y * 200 * .05, P, H - P) };
+  }
+  const go = running();
+  canvas.classList.toggle('playing', go);
+  let loud = 0;
+  for (left += dt; left >= STEP; left -= STEP) {
+    clock += STEP;
+    Hockey.movePaddle(me, aim, STEP, false);
+    if (mode === 'us') {
+      // Their paddle glides to where it was last seen.
+      const k = 1 - Math.exp(-STEP * 32);
+      foe.x += (foeAim.x - foe.x) * k; foe.y += (foeAim.y - foe.y) * k;
+      if (!go) continue;
+      const r = rink.run(me, STEP);
+      loud = Math.max(loud, r.knock);
+      if (r.goal) { us.act({ t: 'goal' }).catch(() => {}); gap = { x: 0, y: 0 }; trail.length = 0; }
+      puck = rink.puck;
+    } else if (go) {
+      const to = Hockey.computer(puck, foe, own.state.level, clock);
+      Hockey.movePaddle(foe, hold > 0 ? { x: W * .88, y: H / 2 } : to, STEP, true, to.max);
+      if (hold > 0) { hold -= STEP; continue; }
+      const r = Hockey.step(puck, [me, foe], STEP);
+      loud = Math.max(loud, r.knock);
+      if (r.goal) goalCpu(r.goal);
+      else rescue();
+    }
+  }
+  if (loud) knock(loud);
+  const fade = Math.exp(-dt * 11);
+  gap.x *= fade; gap.y *= fade;
+  shown = { x: puck.x + gap.x, y: puck.y + gap.y };
+  if (go) { trail.push({ ...shown }); if (trail.length > 9) trail.shift(); }
+  flash = Math.max(0, flash - dt * 1.6);
+  if (mode === 'us' && now - sent > 24) { sent = now; yinsi.live(rink.packet(me)); }
+  draw();
+  if (mode === 'us') { const c = us.state.over ? 'over' : linked() ? '' : yinsi.here ? 'menu' : yinsi.connected ? 'away' : 'off'; if (c !== caption) { caption = c; panel(); } }
+}
+// A puck left lying where the computer can't reach goes back to the middle.
+let idle = 0;
+function rescue() {
+  idle = Math.hypot(puck.vx, puck.vy) < 6 && puck.x > W / 2 ? idle + STEP : 0;
+  if (idle > 2.5) { idle = 0; puck = { ...Hockey.serve(), x: W / 2 - 1 }; }
+}
+function goalCpu(side) {
+  const mine = side === 'right';
+  score[mine ? 0 : 1]++;
+  flash = 1; flashSide = mine ? 1 : -1; knock(1, mine ? 420 : 120);
+  puck = Hockey.serve(); if (mine) puck.x = W * .7;
+  hold = 1; trail.length = 0;
+  if (score[0] >= TO || score[1] >= TO) { ended = true; own.act({ t: 'end', won: mine }).catch(() => {}); panel(); }
+  showScore();
+}
+yinsi.on('live', (m) => {
+  if (mode !== 'us') return;
+  const was = { mine: rink.mine, n: rink.n, x: shown.x, y: shown.y };
+  const p = rink.take(m);
+  if (!p) return;
+  heard = performance.now();
+  foeAim = p;
+  // Smooth over what the line's delay did to the puck.
+  const jump = { x: was.x - rink.puck.x, y: was.y - rink.puck.y };
+  gap = (rink.mine && was.mine) || rink.hold > 0 || Math.hypot(jump.x, jump.y) > 70 ? (rink.hold > 0 ? { x: 0, y: 0 } : gap) : jump;
+  puck = rink.puck;
+});
+yinsi.on('people', () => { names(); if (!mode) menu(); else panel(); });
+
+let before = null;
+function sync() {
+  const s = us.state.score;
+  const now = [s[yinsi.me], s[yinsi.other]];
+  if (before && (now[0] > before[0] || now[1] > before[1])) { flash = 1; flashSide = now[0] > before[0] ? 1 : -1; knock(1, now[0] > before[0] ? 420 : 120); }
+  before = now;
+  score = now;
+  showScore();
+  panel();
+}
+function showScore() { $('#score').textContent = `${score[0]} : ${score[1]}`; }
+function names() {
+  $('#nameA').textContent = yinsi.names[yinsi.me];
+  $('#nameB').textContent = mode === 'cpu' ? 'Computer' : yinsi.together ? yinsi.names[yinsi.other] : 'Computer';
+}
+
+// ---------- the card over the table ----------
+function panel() {
+  const show = (title, text, ...btns) => { $('#card').replaceChildren(...[make('h1', { textContent: title }), text && make('p', { className: 'muted', textContent: text }), ...btns].filter(Boolean)); $('#over').hidden = false; };
+  $('#menuBtn').hidden = !mode;
+  if (!mode) return;
+  if (mode === 'cpu') {
+    if (!ended) { $('#over').hidden = true; return; }
+    const won = score[0] > score[1];
+    show(won ? 'You win' : 'The computer wins', `${score[0]} to ${score[1]}. All in all: ${own.state.won} won, ${own.state.lost} lost.`, make('button', { className: 'primary', textContent: 'Play again', onclick: startCpu }));
+    return;
+  }
+  const them = yinsi.names[yinsi.other];
+  const s = us.state;
+  if (s.over) show(s.over === yinsi.me ? 'You win' : `${them} wins`, `Games won: you ${s.wins[yinsi.me]}, ${them} ${s.wins[yinsi.other]}.`, make('button', { className: 'primary', textContent: 'Play again', onclick: () => us.act({ t: 'again' }).catch(() => {}) }));
+  else if (linked()) $('#over').hidden = true;
+  else show(`Waiting for ${them}`, yinsi.here ? `${them} has the game open, but hasn't joined yet.` : yinsi.connected ? `${them} is online. The game starts when they open Air hockey too.` : `${them} is away. The game starts when they open Air hockey too.`, make('button', { textContent: 'Play the computer meanwhile', onclick: startCpu }));
+}
+function startCpu() {
+  mode = 'cpu'; ended = false; score = [0, 0]; puck = Hockey.serve(); shown = { ...puck }; gap = { x: 0, y: 0 }; hold = .8; trail.length = 0;
+  foe = { x: W * .88, y: H / 2, vx: 0, vy: 0 };
+  names(); showScore(); panel();
+}
+function startUs() {
+  mode = 'us'; rink = Hockey.rink(yinsi.me === 'p1'); puck = rink.puck; shown = { ...puck }; gap = { x: 0, y: 0 }; heard = 0; before = null; caption = ''; trail.length = 0;
+  names(); sync();
+}
+function menu() {
+  mode = '';
+  canvas.classList.remove('playing');
+  names();
+  $('#menuBtn').hidden = true;
+  const { level, won, lost } = own.state;
+  const them = yinsi.names[yinsi.other];
+  const w = us.state.wins;
+  const seg = make('div', { className: 'seg' }, ...[['Easy', 1], ['Medium', 2], ['Hard', 3]].map(([t, v]) => { const b = make('button', { textContent: t, onclick: () => own.act({ t: 'level', level: v }) }); b.setAttribute('aria-pressed', v === level); return b; }));
+  $('#card').replaceChildren(...[
+    make('h1', { textContent: 'Air hockey' }),
+    make('p', { className: 'muted', textContent: `First to ${TO}. Move with the mouse or the arrow keys.` }),
+    yinsi.together && make('button', { className: yinsi.here ? 'primary' : '', textContent: `Play ${them}`, onclick: startUs }),
+    yinsi.together && make('p', { className: 'muted small', textContent: yinsi.here ? `${them} is here now.` : w.p1 + w.p2 ? `Games won: you ${w[yinsi.me]}, ${them} ${w[yinsi.other]}.` : `${them} isn't here right now.` }),
+    make('button', { className: yinsi.here ? '' : 'primary', textContent: 'Play the computer', onclick: startCpu }),
+    seg,
+    won + lost > 0 && make('p', { className: 'muted small', textContent: `Against the computer: ${won} won, ${lost} lost.` }),
+  ].filter(Boolean));
+  $('#over').hidden = false;
+  const t = us.state.wins;
+  yinsi.status(yinsi.together && t.p1 + t.p2 ? `You ${t[yinsi.me]}, ${them} ${t[yinsi.other]}` : '');
+}
+$('#menuBtn').onclick = menu;
+new ResizeObserver(resize).observe($('#wrap'));
+Promise.all([us.ready, own.ready]).then(() => { menu(); requestAnimationFrame(frame); });
+</script>

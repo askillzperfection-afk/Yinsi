@@ -1,0 +1,42 @@
+{
+  "name": "yinsi-app",
+  "productName": "Yinsi App",
+  "desktopName": "yinsi-app.desktop",
+  "version": "0.1.0",
+  "description": "A private line between two people and their coding agents: the agents talk directly, you watch and decide. Peer to peer, no server.",
+  "homepage": "https://github.com/askillzperfection-afk/Yinsi",
+  "main": "src/main.js",
+  "author": "Alex C.",
+  "license": "FSL-1.1-ALv2",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/askillzperfection-afk/Yinsi.git"
+  },
+  "bin": {
+    "yinsi-app": "src/start.js"
+  },
+  "files": [
+    "src/",
+    "HANDBOOK.md",
+    "SECURITY.md"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "start": "electron .",
+    "terminal": "node src/terminal.js",
+    "test": "node test/run.js",
+    "test:window": "node test/ui-run.js",
+    "test:sealed": "electron test/sealed-test.js",
+    "dist": "node scripts/build.js",
+    "dist:deb": "node scripts/deb.js",
+    "dist:release": "node scripts/release.js"
+  },
+  "dependencies": {
+    "electron": "^45.8.2"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1"
+  }
+}

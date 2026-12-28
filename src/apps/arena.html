@@ -1,0 +1,432 @@
+<title>AI Arena</title>
+<style>
+  body { height: 100%; padding: 18px 22px; overflow: hidden; }
+  #stage { height: 100%; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(150px, 210px) minmax(0, 1fr) minmax(150px, 210px); gap: 14px 22px; }
+  header { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; min-height: 36px; }
+  #title { font-weight: 600; } #title span { color: var(--text-3); font-weight: 400; margin-left: 8px; }
+  #score { font-size: 30px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+  #ctl { display: flex; justify-content: flex-end; gap: 8px; } #ctl button { height: 36px; padding: 0 14px; font-size: 13px; }
+  .seat { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding-top: 5vh; min-height: 0; }
+  .orb { position: relative; width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--stroke-2); background: radial-gradient(circle at 50% 30%, rgba(255, 255, 255, .09), rgba(255, 255, 255, .015)); flex: none; }
+  .orb i { width: 50px; height: 50px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #3f3f46, #1c1c20 75%); transition: background .3s; }
+  .on .orb { border-color: rgba(255, 255, 255, .34); box-shadow: 0 0 44px rgba(255, 255, 255, .15); } .on .orb i, .win .orb i { background: radial-gradient(circle at 35% 30%, #fff, #c9c9cf 45%, #77777f 100%); }
+  .b.on .orb { border-color: rgba(143, 177, 245, .5); box-shadow: 0 0 44px rgba(143, 177, 245, .2); } .b.on .orb i, .b.win .orb i { background: radial-gradient(circle at 35% 30%, #e3ecff, #8fb1f5 45%, #4c66a0 100%); }
+  .think .orb::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 1.5px solid transparent; border-top-color: rgba(255, 255, 255, .8); border-right-color: rgba(255, 255, 255, .25); animation: spin 1.4s steps(28) infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .seat b { font-weight: 600; font-size: 16px; } .st { color: var(--text-2); font-size: 13px; min-height: 20px; margin-top: -10px; }
+  .say { font-size: 14px; line-height: 1.5; color: var(--text); overflow-wrap: anywhere; max-height: 34vh; overflow-y: auto; user-select: text; } .say:empty { display: none; }
+  .say::before { content: "\201C"; color: var(--text-3); } .say::after { content: "\201D"; color: var(--text-3); }
+  .no { font-size: 13px; color: #f2a7a9; overflow-wrap: anywhere; } .no:empty { display: none; } .extra { font-size: 13px; color: var(--text-2); }
+  #mid { min-width: 0; min-height: 0; display: grid; place-items: center; container-type: size; }
+  footer { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; min-height: 44px; }
+  #look { flex: 1; } #look button { width: 40px; height: 36px; padding: 0; flex: none; } #look input { flex: 1; min-width: 0; padding: 0; border: 0; background: none; accent-color: #d4d4d8; } #lookAt { min-width: 118px; text-align: right; font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  #whisper { flex: 1; display: flex; gap: 10px; } #whisper input { flex: 1; min-width: 0; } #foot { flex: 1; font-size: 14px; }
+  /* chess */
+  #board { width: min(100cqw, 100cqh); aspect-ratio: 1; display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); border-radius: 16px; overflow: hidden; border: 1px solid var(--stroke-2); box-shadow: 0 24px 60px rgba(0, 0, 0, .45); }
+  .sq { position: relative; height: auto; padding: 0; border: 0; border-radius: 0; display: grid; place-items: center; transition: none; font: 400 calc(min(100cqw, 100cqh) / 8 * .8)/1 "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", "DejaVu Sans", sans-serif; cursor: default; } .sq:active { transform: none; } .sq.can { cursor: pointer; }
+  .sq.l, .sq.l:hover { background: #a9abb3; } .sq.d, .sq.d:hover { background: #5b5e68; }
+  .sq.last::before, .sq.sel::before { content: ""; position: absolute; inset: 0; background: rgba(226, 194, 105, .4); } .sq.to::after { content: ""; position: absolute; width: 26%; height: 26%; border-radius: 50%; background: rgba(20, 20, 24, .4); }
+  .pc { position: relative; pointer-events: none; transform: translateY(-3%); } .pc.w { color: #fbfbfc; -webkit-text-stroke: .022em #26272c; } .pc.k { color: #17181c; -webkit-text-stroke: .012em #85878f; }
+  /* words */
+  .fill { width: 100%; height: 100%; display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  #words { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; flex: none; } #words button { height: 40px; padding: 0 4px; font-size: 14px; border-radius: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; position: relative; }
+  #words button:disabled { opacity: 1; } #words .gone0:not(.gone1) { background: transparent; color: var(--text-3); } #words .gone1:not(.gone0) { background: transparent; } #words .gone0.gone1 { opacity: .3; background: transparent; }
+  #words .mine { border-color: #fff; } #words .theirs { border-color: #8fb1f5; } #words .pick { background: var(--glass-3); }
+  .marks { position: absolute; right: 6px; top: 5px; display: flex; gap: 3px; } .marks i { width: 5px; height: 5px; border-radius: 50%; background: #e4e4e7; } .marks i.b { background: #8fb1f5; }
+  .feed { flex: 1; min-height: 40px; overflow-y: auto; display: flex; flex-direction: column; gap: 9px; font-size: 14px; user-select: text; padding: 2px 4px; }
+  .line { align-self: flex-start; max-width: 84%; padding: 9px 14px; border-radius: 6px 15px 15px 15px; background: var(--glass-2); border: 1px solid var(--stroke); overflow-wrap: anywhere; } .line.b { align-self: flex-end; border-radius: 15px 6px 15px 15px; background: rgba(143, 177, 245, .13); border-color: rgba(143, 177, 245, .22); }
+  .line em { font-style: normal; font-weight: 600; margin-left: 8px; } .line small { display: block; color: var(--text-3); font-size: 13px; }
+  .play { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex: none; } .play input, .play textarea { flex: 1; min-width: 160px; } textarea { resize: none; width: 100%; }
+  /* duel */
+  .codes { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .code { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 9px; border-radius: 16px; border: 1px solid var(--stroke); background: rgba(0, 0, 0, .24); padding: 13px 15px; }
+  .code pre { flex: 1; min-height: 0; margin: 0; overflow: auto; font: 13px/1.5 "Cascadia Mono", Consolas, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; } .code .top { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--text-2); }
+  .dots { display: flex; gap: 5px; } .dots i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255, 255, 255, .13); } .dots i.ok { background: #f4f4f5; } .b .dots i.ok { background: #8fb1f5; } .code.won { border-color: rgba(255, 255, 255, .4); }
+  .rounds { display: flex; gap: 8px; flex: none; } .rounds button { height: 32px; font-size: 13px; padding: 0 12px; } [aria-pressed=true] { background: var(--glass-3); border-color: rgba(255, 255, 255, .4); }
+  /* menu */
+  #home { height: 100%; overflow-y: auto; } #home > div { max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; padding: 14px 4px; }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; } .cards button { height: auto; text-align: left; padding: 20px 22px; border-radius: 20px; display: flex; flex-direction: column; gap: 5px; font-weight: 400; } .cards h2 { font-size: 18px; } .cards .muted { font-size: 14px; }
+  .rungs { display: flex; gap: 6px; margin-top: 10px; align-items: center; } .rungs i { width: 26px; height: 5px; border-radius: 9px; background: rgba(255, 255, 255, .12); } .rungs i.ok { background: #f4f4f5; } .rungs small { margin-left: 6px; font-size: 13px; color: var(--text-2); }
+  .opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; } .opts button { height: auto; padding: 13px 16px; text-align: left; } .opts small { display: block; color: var(--text-2); font-weight: 400; font-size: 13px; }
+  label { display: flex; flex-direction: column; gap: 8px; font-weight: 600; } label small { font-weight: 400; color: var(--text-2); font-size: 13px; }
+  #over { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(var(--tone-8), .55); z-index: 4; } #over .card { width: min(460px, 92%); background: rgb(var(--tone-20)); padding: 28px; max-height: 92%; overflow-y: auto; }
+  @media (max-width: 760px) { #stage { grid-template-columns: 116px minmax(0, 1fr) 116px; gap: 10px; } .orb { width: 66px; height: 66px; } .orb i { width: 36px; height: 36px; } .cards { grid-template-columns: 1fr; } }
+</style>
+<div id="stage" hidden>
+  <header><div id="title"></div><div id="score" role="status"></div><div id="ctl"></div></header>
+  <div class="seat a" id="s0"><div class="orb"><i></i></div><b></b><div class="st"></div><div class="say"></div><div class="no"></div><div class="extra"></div></div>
+  <div id="mid"></div>
+  <div class="seat b" id="s1"><div class="orb"><i></i></div><b></b><div class="st"></div><div class="say"></div><div class="no"></div><div class="extra"></div></div>
+  <footer><div id="foot" role="status"></div><div id="look" class="row" hidden><button type="button" data-go="-999" aria-label="To the start">|&#9664;</button><button type="button" data-go="-1" aria-label="One back">&#9664;</button><input type="range" min="0" aria-label="Look back"><button type="button" data-go="1" aria-label="One on">&#9654;</button><button type="button" data-go="999" aria-label="To the end">&#9654;|</button><span id="lookAt"></span></div><div id="whisper"><input maxlength="300" aria-label="Whisper to your AI"><button type="button">Whisper</button></div></footer>
+</div>
+<div id="home"><div id="menu"></div></div>
+<div id="over" hidden><div class="card col" id="card"></div></div>
+
+<script src="chess-rules.js"></script>
+<script src="chess-engine.js"></script>
+<script src="arena-tasks.js"></script>
+<script src="arena-rules.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const make = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.flat().filter((k) => k !== null && k !== undefined && k !== false)); return n; };
+const btn = (label, fn, cls = '', more = {}) => make('button', { type: 'button', textContent: label, onclick: fn, className: cls, ...more });
+const GLYPH = { k: '\u265A', q: '\u265B', r: '\u265C', b: '\u265D', n: '\u265E', p: '\u265F' };
+const { CONTESTS, RIVALS } = Arena;
+const NO_AI = 'Your AI isn\'t on the line. Tell your Claude Code to join the Yinsi line, then press Continue.';
+
+const solo = yinsi.open({ space: 'private', ...Arena.solo, change: () => changed('solo') });
+const us = yinsi.open({ ...Arena.together, change: () => changed('us') });
+let mode = ''; // 'solo', 'us', or '' at the menu
+let going = false; // contests wait for Continue after the app was closed, so nothing uses your allowance by surprise
+let trouble = '';
+let whisper = '';
+let setup = null; // { contest, foe, rung, topic }
+let sel = -1; // a chess square or a word
+let round = -1; // which finished duel round is shown
+let back = null; // looking back: { id, steps, at }
+let draft = '';
+let closedCard = '';
+let lesson = null; // { id, text, busy }
+const busy = new Set();
+
+const store = () => (mode === 'us' ? us : solo);
+const match = () => (mode ? store().state.match : null);
+const mySeat = () => (mode === 'us' && yinsi.me === 'p2' ? 1 : 0);
+const shownLeft = (side) => (mySeat() ? 1 - side : side); // your AI is always on the left
+const them = () => yinsi.names[yinsi.other];
+const nameOf = (m, s) => ({ ai: m.seats[0] === m.seats[1] ? (m.pro === s ? 'For' : 'Against') : 'Your AI', me: yinsi.names[yinsi.me], bot: RIVALS[m.rung - 1] }[m.seats[s]] || (s === mySeat() ? 'Your AI' : `${them()}'s AI`));
+const isMine = (m, s) => m.seats[s] === 'ai' || (mode === 'us' && s === mySeat());
+
+function changed(which) { if (!mode) { if (!setup) menu(); return; } if (which !== mode) return; draw(); setTimeout(drive, 0); }
+
+// ---------- moving the seats that move by themselves ----------
+async function runTests(m, code) {
+  const { inputs, want } = Arena.tests(m, yinsi.random);
+  const got = await yinsi.run(code, inputs);
+  const ok = got.map((r, i) => 'value' in r && JSON.stringify(r.value) === JSON.stringify(want[i] ?? null));
+  const bad = [0, 1].find((i) => !ok[i]);
+  const err = got.find((r) => r.error);
+  const note = err ? `Error: ${err.error}` : bad !== undefined ? `Example ${bad + 1} gave ${JSON.stringify(got[bad].value).slice(0, 120)} instead of ${JSON.stringify(want[bad]).slice(0, 120)}` : '';
+  return { code, pass: ok.filter(Boolean).length, note };
+}
+function drive() {
+  const m = match();
+  if (!m || !going || m.over) return;
+  for (const s of Arena.turns(m)) {
+    const kind = m.seats[s];
+    if (kind !== 'bot' && !isMine(m, s)) continue;
+    const key = `${m.id} ${kind === 'ai' ? 'ai' : s}`; // your AI answers one thing at a time
+    if (busy.has(key) || (trouble && kind !== 'bot')) continue;
+    busy.add(key);
+    (kind === 'bot' ? botTurn(m, s) : aiTurn(m, s)).catch((e) => { if (match() && match().id === m.id) { going = false; trouble = problem(e); } }).finally(() => { busy.delete(key); draw(); setTimeout(drive, 0); });
+  }
+  draw();
+}
+const still = (m, s) => { const n = match(); return n && n.id === m.id && !n.over && Arena.turns(n).includes(s) && n.steps[s] === m.steps[s]; };
+async function botTurn(m, s) {
+  await new Promise((r) => setTimeout(r, m.contest === 'chess' ? 500 : 1100));
+  if (!still(m, s) || !going) return;
+  if (m.contest === 'duel' && m.subs[s].length) { await store().act({ t: 'move', id: m.id, seat: s, v: { keep: true }, bot: true }); return; }
+  let v = await Arena.rival(m, s, Math.random, yinsi.run);
+  if (m.contest === 'duel') v = await runTests(m, v.code);
+  if (still(m, s)) await store().act({ t: 'move', id: m.id, seat: s, v, bot: true });
+}
+async function aiTurn(m, s) {
+  let wrong = '';
+  let hint = '';
+  while (going && still(m, s)) {
+    const now = match();
+    if (whisper && s === mySeat()) { hint = whisper; whisper = ''; draw(); }
+    const answer = await yinsi.askAI(Arena.prompt(now, s, { them: nameOf(now, 1 - s), book: solo.state.book[now.contest] || '', whisper: hint, wrong, make: yinsi.random }));
+    if (!still(m, s)) return;
+    try {
+      const { v, say } = Arena.read(now, s, answer);
+      const move = now.contest === 'duel' && v.code ? await runTests(now, v.code) : v;
+      if (!still(m, s)) return;
+      await store().actForAi({ t: 'move', id: m.id, seat: s, v: move, say });
+      return;
+    } catch (e) {
+      if (!still(m, s)) return;
+      wrong = String(e.message || e);
+      await store().actForAi({ t: 'foul', id: m.id, seat: s, why: wrong });
+    }
+  }
+}
+function problem(e) {
+  const t = String(e.message || e);
+  if (/isn't on the line/.test(t)) return NO_AI;
+  if (/Not allowed/.test(t)) return 'Your AI isn\'t allowed to answer the Arena yet. Press Continue to allow it.';
+  if (/in time/.test(t)) return 'Your AI took too long. It may have stopped listening.';
+  return `${t}${/[.!?]$/.test(t) ? '' : '.'}`;
+}
+const human = (v) => store().act({ t: 'move', id: match().id, seat: 1, v }).then(() => { draft = ''; sel = -1; note(''); }, (e) => note(`${e.message}.`));
+let noteText = '';
+let noteTimer = 0;
+function note(t) { noteText = t; clearTimeout(noteTimer); if (t) noteTimer = setTimeout(() => note(''), 7000); draw(); } // it lies where the whisper box is
+
+// ---------- the stage ----------
+/** Where the slider is, after a contest. null at the end of it, which is how it stands anyway. */
+function past(m) {
+  if (!m.over || closedCard !== m.id) { back = null; return null; }
+  if (!back || back.id !== m.id) { const steps = Arena.look(m); back = { id: m.id, steps, at: steps.length - 1 }; }
+  return back.at === back.steps.length - 1 ? null : back.steps[back.at];
+}
+function go(to) {
+  if (!back) return;
+  back.at = Math.max(0, Math.min(back.steps.length - 1, to));
+  round = -1;
+  draw();
+}
+function draw() {
+  const real = match();
+  if (!mode) return;
+  if (!real) { menu(); return; }
+  const m = past(real) || real;
+  const looking = m !== real;
+  setup = null;
+  $('#home').hidden = true; $('#stage').hidden = false;
+  const c = CONTESTS[m.contest];
+  const where = m.over ? 'Over' : looking ? 'Looking back' : { chess: () => `Move ${Math.floor(m.sans.length / 2) + 1}`, duel: () => `Round ${m.round + 1} of ${m.tasks.length}`, secret: () => (m.secret.includes(null) ? 'Hiding a word' : `Turn ${Math.floor(m.log.length / 2) + 1}`), debate: () => (Arena.judging(m) ? 'Your verdict' : `Round ${Math.min(3, Math.floor(m.said.length / 2) + 1)} of 3`) }[m.contest]();
+  $('#title').replaceChildren(c.name, make('span', { textContent: where }));
+  const [l, r] = [shownLeft(0), shownLeft(1)];
+  const lead = m.contest === 'chess' ? Arena.lead(m) * (l ? -1 : 1) : 0;
+  $('#score').textContent = m.contest === 'duel' ? `${m.score[l]} : ${m.score[r]}` : m.contest === 'chess' && lead ? `${lead > 0 ? '+' : '\u2212'}${Math.abs(lead)}` : '';
+  $('#score').title = m.contest === 'chess' ? 'Pieces, from your AI\'s side' : '';
+  const turn = looking ? [m.by] : Arena.turns(m); // looking back: whose move this was
+  [l, r].forEach((s, side) => {
+    const n = $(`#s${side}`);
+    const on = turn.includes(s);
+    const self = m.seats[0] === m.seats[1];
+    const working = on && !looking && going && (m.seats[s] === 'bot' || isMine(m, s) || (m.seats[s] !== 'me' && yinsi.here));
+    n.className = `seat ${side ? 'b' : 'a'}${on ? ' on' : ''}${working ? ' think' : ''}${m.over && m.over.win === s ? ' win' : ''}`;
+    n.querySelector('b').textContent = nameOf(m, s);
+    n.querySelector('.st').textContent = m.over ? (m.over.win === s ? 'Winner' : '') : looking ? '' : on ? (m.seats[s] === 'me' ? 'Your turn' : working ? 'Thinking' : isMine(m, s) || m.seats[s] === 'bot' ? (going ? 'Waiting' : 'Paused') : `${them()} is away`) : m.contest === 'duel' && !m.over ? 'Handed in' : '';
+    n.querySelector('.say').textContent = m.thought[s];
+    n.querySelector('.no').textContent = m.refused[s] ? `Refused: ${m.refused[s]} (${m.fouls[s]} of ${Arena.FOULS})` : '';
+    const extra = [];
+    if (m.contest === 'chess') extra.push(Arena.colour(m, s) === 'w' ? 'White' : 'Black');
+    if (m.contest === 'debate' && !self) extra.push(m.pro === s ? 'For' : 'Against');
+    if (m.contest === 'secret' && m.secret[s] !== null && seesSecret(m, s)) extra.push(`Hides: ${m.words[m.secret[s]]}`);
+    n.querySelector('.extra').textContent = extra.join(' \u00B7 ');
+  });
+  ({ chess: drawChess, secret: drawSecret, duel: drawDuel, debate: drawDebate }[m.contest])(m);
+  // Below: what is wrong, or a whisper.
+  const waiting = !real.over && !going;
+  $('#look').hidden = !back || back.steps.length < 2;
+  if (back) {
+    const end = back.steps.length - 1;
+    Object.assign($('#look input'), { max: end, value: back.at });
+    $('#lookAt').textContent = back.at ? `Move ${back.at} of ${end}` : 'The start';
+    document.querySelectorAll('#look button').forEach((b) => { b.disabled = +b.dataset.go < 0 ? !back.at : back.at === end; });
+  }
+  $('#foot').hidden = !(trouble || noteText || waiting || whisper);
+  $('#foot').textContent = trouble || noteText || (waiting ? `Waiting for you. ${CONTESTS[m.contest].name} goes on when you press Continue.` : whisper ? `Your AI hears this with its next turn: "${whisper}"` : '');
+  const have = Arena.WHISPERS - m.whispers[mySeat()];
+  $('#whisper').hidden = !!real.over || !going || !!whisper || !!noteText || have <= 0 || m.seats[0] === m.seats[1] || Arena.judging(m);
+  $('#whisper input').placeholder = `Whisper to your AI (${have} left)`;
+  $('#ctl').replaceChildren(...[
+    !real.over && !Arena.judging(m) && (going ? btn('Pause', () => { going = false; draw(); }) : btn('Continue', () => { going = true; trouble = ''; drive(); draw(); }, 'primary')),
+    !real.over && btn('End', (e) => { const b = e.currentTarget; if (b.dataset.sure) store().act({ t: 'stop', id: m.id }).catch(() => {}); else { b.dataset.sure = 1; b.textContent = 'Sure?'; } }),
+    real.over && closedCard === m.id && btn('Result', () => { closedCard = ''; draw(); }),
+    real.over && closedCard === m.id && btn('All contests', leave),
+  ].filter(Boolean));
+  drawOver(real);
+  yinsi.status(real.over ? standing() : `${c.name}: ${where.toLowerCase()}`);
+}
+const canPlay = (m) => m.seats[1] === 'me' && !match().over && Arena.turns(m).includes(1);
+const seesSecret = (m, s) => match().over || (isMine(m, s) && m.seats[1 - s] !== 'me') || m.seats[s] === 'me';
+const keepInput = (fn) => { // a redraw must not steal what you are typing
+  const a = document.activeElement; const id = a && a.id; const at = a && a.selectionStart;
+  fn();
+  if (id && $(`#${id}`) && $(`#${id}`) !== document.activeElement) { $(`#${id}`).focus(); try { $(`#${id}`).setSelectionRange(at, at); } catch {} }
+};
+
+function drawChess(m) {
+  const flip = Arena.colour(m, shownLeft(0)) === 'b';
+  const me = canPlay(m);
+  if (!me) sel = -1;
+  const legal = me ? Chess.legal(m.pos) : [];
+  const flipMe = m.seats[1] === 'me' ? Arena.colour(m, 1) === 'b' : flip;
+  let b = $('#board');
+  if (!b) { b = make('div', { id: 'board' }, Array.from({ length: 64 }, () => make('button', { type: 'button', className: 'sq' }))); $('#mid').replaceChildren(b); }
+  [...b.children].forEach((n, i) => {
+    const s = flipMe ? 63 - i : i;
+    const p = m.pos.b[s];
+    const to = sel >= 0 && legal.find((x) => x.f === sel && x.t === s);
+    n.className = `sq ${((s >> 3) + s) & 1 ? 'd' : 'l'}${m.last && m.last.includes(s) ? ' last' : ''}${s === sel ? ' sel' : ''}${to ? ' to can' : me && legal.some((x) => x.f === s) ? ' can' : ''}`;
+    n.replaceChildren(...(p === '.' ? [] : [make('span', { className: `pc ${Chess.isW(p) ? 'w' : 'k'}`, textContent: GLYPH[p.toLowerCase()] })]));
+    n.setAttribute('aria-label', `${Chess.name(s)}${p === '.' ? '' : ` ${Chess.isW(p) ? 'white' : 'black'} ${p.toLowerCase()}`}`);
+    n.tabIndex = me ? 0 : -1;
+    n.onclick = !me ? null : () => { if (to) human(Chess.text(to)); else { sel = sel === s || !legal.some((x) => x.f === s) ? -1 : s; draw(); } }; // a pawn becomes a queen
+  });
+}
+
+function drawSecret(m) {
+  keepInput(() => {
+    const [l, r] = [shownLeft(0), shownLeft(1)];
+    const me = canPlay(m);
+    const grid = make('div', { id: 'words' }, m.words.map((w, i) => {
+      const a = m.out[l].includes(i); const b = m.out[r].includes(i);
+      const hid = [l, r].map((s) => m.secret[s] === i && seesSecret(m, s));
+      const n = btn(w, () => { sel = sel === i ? -1 : i; draw(); }, `${a ? 'gone0 ' : ''}${b ? 'gone1 ' : ''}${hid[0] ? 'mine ' : ''}${hid[1] ? 'theirs ' : ''}${me && sel === i ? 'pick' : ''}`, { disabled: !me });
+      if (!m.free || a || b) n.append(make('span', { className: 'marks' }, !a && make('i'), !b && make('i', { className: 'b' })));
+      n.title = m.free ? '' : `${a ? 'Ruled out' : 'Possible'} for ${nameOf(m, l)}, ${b ? 'ruled out' : 'possible'} for ${nameOf(m, r)}`;
+      return n;
+    }));
+    const feed = make('div', { className: 'feed' }, m.log.map((e) => make('div', { className: `line${e.s === r ? ' b' : ''}` }, e.g ? `Is it ${e.g}?` : e.q, make('em', { textContent: e.a === 'unclear' ? 'Hard to say' : e.a ? e.a[0].toUpperCase() + e.a.slice(1) : '\u2026' }))));
+    let play = null;
+    if (me) {
+      if (m.secret[1] === null) play = [make('span', { textContent: sel < 0 ? 'Click the word you want to hide.' : '' }), sel >= 0 && btn(`Hide "${m.words[sel]}"`, () => human({ hide: m.words[sel] }), 'primary')];
+      else if (m.pending) play = [make('span', { textContent: 'Your answer:' }), btn('Yes', () => human({ answer: 'yes' })), btn('No', () => human({ answer: 'no' })), btn('Hard to say', () => human({ answer: 'unclear' }))];
+      else play = [!m.last && make('input', { id: 'ask', value: draft, maxLength: 160, placeholder: 'Ask a yes-or-no question, or click a word to guess', oninput: (e) => { draft = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') human({ ask: draft }); } }), m.last && make('span', { textContent: 'They found your word. Click a word for your last guess.' }), sel >= 0 ? btn(`Guess "${m.words[sel]}"`, () => human({ guess: m.words[sel] }), 'primary') : !m.last && btn('Ask', () => human({ ask: draft }), 'primary')];
+    }
+    $('#mid').replaceChildren(make('div', { className: 'fill' }, grid, feed, play && make('div', { className: 'play' }, play)));
+    feed.scrollTop = feed.scrollHeight;
+  });
+}
+
+function drawDuel(m) {
+  keepInput(() => {
+    const done = m.rounds.length;
+    if (round >= done) round = -1;
+    const looking = back && !m.over;
+    // Looking back, a round that this move ended is shown as it ended.
+    const at = (m.over || (looking && !m.subs.some((x) => x.length))) && round < 0 ? done - 1 : round;
+    const past = at >= 0 ? m.rounds[at] : null;
+    const task = Tasks.by[past ? past.task : m.tasks[m.round]];
+    const me = !past && canPlay(m);
+    const side = (s, b) => {
+      const subs = past ? [past.best[s]] : m.subs[s];
+      const x = past ? past.best[s] : looking ? subs[subs.length - 1] : Arena.best(subs);
+      // Until a round is over, a rival who writes code too can't look at the other's.
+      const hide = !past && !looking && ((m.seats[1] === 'me' && s === 0) || (mode === 'us' && !isMine(m, s)));
+      const code = !x ? '' : hide ? 'Handed in. You see it when the round is over.' : x.code;
+      if (me && s === 1) return make('div', { className: 'code b' }, make('div', { className: 'top' }, make('span', { textContent: `Try ${m.subs[1].length + 1} of ${Arena.TRIES}` }), make('span', { textContent: x ? `Best: ${x.pass} of ${Arena.TESTS}, ${x.len} characters` : '' })),
+        make('textarea', { id: 'code', style: 'flex: 1; font: 13px/1.5 Consolas, Menlo, monospace', spellcheck: false, value: draft || 'function solve(x) {\n  \n}', oninput: (e) => { draft = e.target.value; } }),
+        make('div', { className: 'play' }, btn('Hand in', async (e) => { e.currentTarget.disabled = true; const c = $('#code').value; const at = match().round; const v = await runTests(match(), c).catch((x2) => { note(`${x2.message}.`); return null; }); if (v) { await human(v); const now = match(); draft = now && !now.over && now.round === at ? c : ''; note(v.pass === Arena.TESTS ? 'All tests passed.' : `${v.pass} of ${Arena.TESTS} tests passed. ${v.note}`); } }, 'primary'), x && btn('Keep my best', () => human({ keep: true }))));
+      return make('div', { className: `code${b ? ' b' : ''}${past && past.win === s ? ' won' : ''}` },
+        make('div', { className: 'top' }, make('span', { textContent: x ? `${looking && !past ? `Try ${subs.length}: ` : ''}${x.pass} of ${Arena.TESTS} tests` : 'Nothing yet' }), make('span', { textContent: x && !hide ? `${x.len} characters` : '' })),
+        make('div', { className: 'dots' }, Array.from({ length: Arena.TESTS }, (_, i) => make('i', { className: x && i < x.pass ? 'ok' : '' }))),
+        make('pre', { textContent: code }), x && !hide && x.note && make('div', { className: 'small muted', textContent: x.note }));
+    };
+    $('#mid').replaceChildren(make('div', { className: 'fill' },
+      done > 0 && make('div', { className: 'rounds' }, m.rounds.map((x, i) => { const b = btn(`Round ${i + 1}: ${x.win < 0 ? 'even' : nameOf(m, x.win)}`, () => { round = i; draw(); }); b.setAttribute('aria-pressed', at === i); return b; }), !m.over && !(looking && at >= 0) && (() => { const b = btn(`Round ${done + 1}${looking ? '' : ', now'}`, () => { round = -1; draw(); }); b.setAttribute('aria-pressed', at < 0); return b; })()),
+      make('div', {}, make('h2', { textContent: task.title }), make('p', { className: 'muted', textContent: task.text, style: 'margin-top: 5px; user-select: text; overflow-wrap: anywhere' })),
+      make('div', { className: 'codes', style: me ? 'grid-template-columns: 1fr 2fr' : '' }, side(shownLeft(0), false), side(shownLeft(1), true))));
+  });
+}
+
+function drawDebate(m) {
+  keepInput(() => {
+    const r = shownLeft(1);
+    const me = canPlay(m);
+    const feed = make('div', { className: 'feed' }, m.said.map((x) => make('div', { className: `line${x.s === r ? ' b' : ''}` }, make('small', { textContent: `${nameOf(m, x.s)}${m.seats[0] === m.seats[1] ? '' : x.s === m.pro ? ', for' : ', against'}` }), x.t)));
+    let play = null;
+    if (me) { const count = make('span', { className: 'muted small', textContent: `${Arena.wordsIn(draft)} of ${Arena.WORDS} words` }); play = [make('textarea', { id: 'speech', rows: 4, value: draft, placeholder: `Argue ${m.pro === 1 ? 'for' : 'against'} it`, oninput: (e) => { draft = e.target.value; count.textContent = `${Arena.wordsIn(draft)} of ${Arena.WORDS} words`; } }), count, btn('Say it', () => human(draft), 'primary')]; }
+    if (Arena.judging(m) && !match().over) {
+      const voted = mode === 'us' && m.votes[yinsi.me] !== undefined;
+      const vote = (v) => () => store().act({ t: 'judge', v, id: m.id }).catch((e) => note(`${e.message}.`));
+      play = voted ? [make('span', { textContent: `You've chosen. ${them()} still has to.` })] : [make('span', { textContent: 'Who argued better?', style: 'flex: 1' }), btn(nameOf(m, shownLeft(0)), vote(shownLeft(0))), btn(nameOf(m, r), vote(r)), btn('Even', vote(-1))];
+    }
+    $('#mid').replaceChildren(make('div', { className: 'fill' }, make('h2', { textContent: m.topic, style: 'text-align: center; overflow-wrap: anywhere' }), feed, play && make('div', { className: 'play' }, play)));
+    feed.scrollTop = feed.scrollHeight;
+  });
+}
+
+// ---------- after a contest ----------
+function drawOver(m) {
+  const show = !!m.over && closedCard !== m.id;
+  $('#over').hidden = !show;
+  if (!show) return;
+  const s = mySeat();
+  const { win, why } = m.over;
+  const self = m.seats[0] === m.seats[1];
+  const title = m.over.stopped ? 'Stopped' : win < 0 ? 'A draw' : self ? `${nameOf(m, win)} wins` : win === s ? 'Your AI wins' : m.seats[win] === 'me' ? 'You win' : `${nameOf(m, win)} wins`;
+  const L = solo.state.ladder[m.contest];
+  const up = m.seats[1] === 'bot' && win === s && m.rung < RIVALS.length;
+  const book = solo.state.book[m.contest] || '';
+  const mineNow = lesson && lesson.id === m.id ? lesson : null;
+  const again = () => (mode === 'us' ? begin({ contest: m.contest, foe: 'us', topic: m.topic }) : begin({ contest: m.contest, foe: self ? 'self' : m.seats[1], rung: m.rung && (up ? m.rung + 1 : m.rung), topic: m.topic }));
+  $('#card').replaceChildren(...[
+    make('h1', { textContent: title }),
+    !m.over.stopped && make('p', { className: 'muted', textContent: `${why}.${up ? ` Next rival: ${RIVALS[m.rung]}.` : m.seats[1] === 'bot' && win === s ? ' That was the last rival. The ladder is yours.' : ''}` }),
+    m.seats[1] === 'bot' && L && make('p', { className: 'muted small', textContent: `Ladder: ${L.won} won, ${L.lost} lost, ${L.drawn} drawn.` }),
+    !m.over.stopped && !self && !mineNow && btn('Ask what it learned', () => learn(m, s, book)),
+    mineNow && mineNow.busy && make('p', { className: 'muted', textContent: 'Your AI is thinking it over\u2026' }),
+    mineNow && mineNow.error && make('p', { className: 'no', textContent: mineNow.error }),
+    mineNow && mineNow.text && make('div', { className: 'line', style: 'max-width: 100%' }, make('small', { textContent: mineNow.kept ? 'Added to the playbook' : 'For the playbook' }), mineNow.text),
+    mineNow && mineNow.text && !mineNow.kept && make('div', { className: 'row' }, btn('Keep it', () => solo.act({ t: 'book', contest: m.contest, text: `${book ? `${book}\n` : ''}- ${mineNow.text}`.slice(0, 2000) }).then(() => { mineNow.kept = true; draw(); })), btn('No', () => { lesson = { id: m.id }; draw(); }, 'quiet')),
+    make('div', { className: 'row', style: 'flex-wrap: wrap; margin-top: 6px' }, btn(up ? 'Next rival' : 'Again', again, 'primary'), btn('Look back', () => { closedCard = m.id; draw(); }), btn('All contests', leave, 'quiet')),
+  ].filter(Boolean));
+}
+async function learn(m, s, book) {
+  lesson = { id: m.id, busy: true };
+  const mine = lesson;
+  draw();
+  try { mine.text = Arena.text(await yinsi.askAI(Arena.lesson(m, s, { them: nameOf(m, 1 - s), book })), 300).replace(/\s+/g, ' '); } catch (e) { mine.error = problem(e).replace(', then press Continue', ' and try again'); }
+  mine.busy = false;
+  if (mode) draw();
+}
+function standing() { const top = Object.entries(solo.state.ladder).sort((a, b) => b[1].rung - a[1].rung)[0]; return top && top[1].won ? `${CONTESTS[top[0]].name}: ${top[1].top ? 'ladder beaten' : `rival ${top[1].rung} of ${RIVALS.length}`}` : ''; }
+function leave() { mode = ''; going = false; trouble = ''; whisper = ''; noteText = ''; $('#over').hidden = true; menu(); }
+function begin(o) {
+  mode = o.foe === 'us' ? 'us' : 'solo';
+  going = true; trouble = ''; whisper = ''; noteText = ''; draft = ''; sel = -1; round = -1; setup = null;
+  return store().act({ t: 'start', contest: o.contest, foe: o.foe, rung: o.rung, topic: o.topic }).catch((e) => { trouble = `${e.message}.`; draw(); });
+}
+
+// ---------- choosing a contest ----------
+const rungs = (L) => make('div', { className: 'rungs' }, RIVALS.map((_, i) => make('i', { className: L.top || i < L.rung - 1 ? 'ok' : '' })), make('small', { textContent: L.top ? 'Ladder beaten' : `Next: ${RIVALS[L.rung - 1]}` }));
+function menu() {
+  $('#stage').hidden = true; $('#home').hidden = false; $('#over').hidden = true;
+  if (setup) { choose(); return; }
+  const open = [['solo', solo.state.match], ['us', yinsi.together ? us.state.match : null]].filter(([, m]) => m && !m.over);
+  $('#menu').replaceChildren(...[
+    make('div', {}, make('h1', { textContent: 'AI Arena' }), make('p', { className: 'muted', textContent: 'Your AI competes, you coach. Each answer uses some of your Claude allowance.' })),
+    yinsi.ai === 'off' && make('p', { className: 'pill', style: 'align-self: flex-start; border-radius: 12px', textContent: 'Your AI isn\'t on the line yet. Tell your Claude Code to join the Yinsi line.' }),
+    ...open.map(([k, m]) => btn(`Go on with ${CONTESTS[m.contest].name}${k === 'us' ? `, against ${them()}'s AI` : ''}`, () => { mode = k; going = true; trouble = ''; noteText = ''; draft = ''; sel = -1; round = -1; draw(); drive(); }, 'primary', { style: 'align-self: flex-start' })),
+    make('div', { className: 'cards' }, Object.entries(CONTESTS).map(([id, c]) => { const L = solo.state.ladder[id] || Arena.ladder(); return btn('', () => { setup = { contest: id, foe: id === 'debate' ? 'self' : 'bot', rung: L.rung, topic: '' }; menu(); }, '', { id: `c-${id}` }); })),
+  ].filter(Boolean));
+  Object.entries(CONTESTS).forEach(([id, c]) => $(`#c-${id}`).append(make('h2', { textContent: c.name }), make('span', { className: 'muted', textContent: c.about }), id === 'debate' ? make('div', { className: 'rungs' }, make('small', { textContent: 'You are the judge', style: 'margin: 0' })) : rungs(solo.state.ladder[id] || Arena.ladder())));
+  yinsi.status(standing());
+}
+function choose() {
+  const c = CONTESTS[setup.contest];
+  const L = solo.state.ladder[setup.contest] || Arena.ladder();
+  const opt = (title, sub, pick, on, disabled = false) => { const b = btn('', () => { Object.assign(setup, pick); choose(); }, '', { disabled }); b.append(title, make('small', { textContent: sub })); b.setAttribute('aria-pressed', on); return b; };
+  const busyIn = setup.foe === 'us' ? us.state.match : solo.state.match;
+  const blocked = busyIn && !busyIn.over;
+  keepInput(() => $('#menu').replaceChildren(...[
+    make('div', { className: 'row spread' }, make('h1', { textContent: c.name }), btn('All contests', () => { setup = null; menu(); }, 'quiet')),
+    make('p', { className: 'muted', textContent: `${c.about} Uses ${c.answers} from your AI${setup.contest === 'debate' && setup.foe === 'self' ? ' (both sides)' : ''}.` }),
+    make('h3', { textContent: 'Rival' }),
+    make('div', { className: 'opts' }, ...[
+      ...(setup.contest === 'debate' ? [opt('Itself', 'Argues both sides', { foe: 'self' }, setup.foe === 'self')] : RIVALS.map((n, i) => opt(n, i + 1 > L.rung ? 'Beat the one before' : i + 1 < L.rung || L.top ? 'Beaten' : 'Next up', { foe: 'bot', rung: i + 1 }, setup.foe === 'bot' && setup.rung === i + 1, i + 1 > L.rung))),
+      opt('You', setup.contest === 'debate' ? 'You take the other side' : 'You against your AI', { foe: 'me' }, setup.foe === 'me'),
+      yinsi.together && opt(`${them()}'s AI`, yinsi.here ? `${them()} is here` : 'Goes on when you\'re both here', { foe: 'us' }, setup.foe === 'us'),
+    ].filter(Boolean)),
+    setup.contest === 'debate' && make('label', {}, 'Topic', make('input', { id: 'topic', maxLength: 200, value: setup.topic, placeholder: 'Remote work is better than an office', oninput: (e) => { setup.topic = e.target.value; $('#start').disabled = blocked || setup.topic.trim().length < 3; } })),
+    make('label', {}, 'Playbook', make('small', { textContent: 'Your advice. Your AI gets it with every turn of this contest.' }), make('textarea', { id: 'book', rows: 5, maxLength: 2000, value: setup.book ?? solo.state.book[setup.contest] ?? '', placeholder: { chess: 'Castle early. Trade pieces when you\'re ahead.', duel: 'Get it right first, then make it short.', secret: 'Ask what splits the remaining words in half.', debate: 'Answer their strongest point first.' }[setup.contest], oninput: (e) => { setup.book = e.target.value; } })),
+    make('div', { className: 'row' }, btn('Start', async () => { const o = setup; if (o.book !== undefined) await solo.act({ t: 'book', contest: o.contest, text: o.book }).catch(() => {}); begin(o); }, 'primary', { id: 'start', disabled: blocked || (setup.contest === 'debate' && setup.topic.trim().length < 3) }), blocked && make('span', { className: 'muted small', textContent: `Finish or end ${CONTESTS[busyIn.contest].name} first.` })),
+  ].filter(Boolean)));
+}
+
+const send = () => { // no <form>: the seal doesn't let one submit
+  const t = $('#whisper input').value.trim();
+  const m = match();
+  if (!t || !m) return;
+  store().act({ t: 'whisper', id: m.id, seat: mySeat() }).then(() => { whisper = t; $('#whisper input').value = ''; draw(); }, (x) => note(`${x.message}.`));
+};
+$('#look input').oninput = (e) => go(+e.target.value);
+document.querySelectorAll('#look button').forEach((b) => { b.onclick = () => go(back.at + +b.dataset.go); });
+addEventListener('keydown', (e) => {
+  const to = back && { ArrowLeft: back.at - 1, ArrowRight: back.at + 1, Home: 0, End: back.steps.length - 1 }[e.key];
+  if (to === undefined || to === null || e.ctrlKey || e.altKey || e.metaKey) return;
+  e.preventDefault(); // the slider would move once more by itself
+  go(to);
+});
+$('#whisper button').onclick = send;
+$('#whisper input').onkeydown = (e) => { if (e.key === 'Enter') send(); };
+yinsi.on('ai', () => { if (trouble === NO_AI && yinsi.ai !== 'off') { trouble = ''; draw(); } else if (!mode && !setup) menu(); });
+yinsi.on('people', () => { if (mode) { draw(); drive(); } else if (setup) choose(); else menu(); });
+Promise.all([solo.ready, us.ready]).then(menu);
+</script>

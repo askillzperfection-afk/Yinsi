@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'">
+<title>Yinsi border</title>
+<link rel="stylesheet" href="themes.css">
+<style>
+  /* A soft glow around the screen you are sharing. Hidden from capture. */
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  .glow { position: fixed; inset: 0; pointer-events: none;
+    box-shadow: inset 0 0 0 2px rgba(var(--tone-244), .55), inset 0 0 18px 4px rgba(var(--tone-228), .28), inset 0 0 60px 10px rgba(var(--tone-212), .10); }
+</style>
+</head>
+<body><div class="glow"></div></body>
+</html>

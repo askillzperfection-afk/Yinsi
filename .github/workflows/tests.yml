@@ -1,0 +1,138 @@
+# Every change, tried on Windows, Mac and Linux.
+# Nothing here has a password or may change anything: these computers only read
+# the project, run it, and are thrown away afterwards. GitHub's own building
+# blocks are named by their exact version, so nobody can slip in another one.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call: # release.yml, before anything is published
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  NODE: 24
+
+jobs:
+  checks:
+    name: Checks (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE }}
+          package-manager-cache: false
+      - name: What Linux needs
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends lsof procps
+      - name: All checks that need no window
+        run: node test/run.js
+
+  window:
+    name: Window, ${{ matrix.part.name }} (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        part:
+          - { name: first, run: first }
+          - { name: chat and calls, run: 'chat,files,share,history,calls' }
+          - { name: AI and Workshop, run: 'ai,workshop' }
+          - { name: Arena and connecting, run: 'arena,beside,apart,pair,guide,invite' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE }}
+          package-manager-cache: false
+      - name: Get Electron
+        run: npm ci --no-audit --no-fund && node node_modules/electron/install.js
+      - name: A screen for Linux
+        if: runner.os == 'Linux'
+        run: bash test/linux-screen.sh
+      - name: Two copies of Yinsi, Alice and Bob
+        run: node test/ui-run.js --parts '${{ matrix.part.run }}'
+      - name: Keep the pictures if it failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: window-${{ matrix.part.name }}-${{ matrix.os }}
+          path: |
+            test-profiles/*-log.txt
+            test-profiles/shots
+          if-no-files-found: ignore
+          retention-days: 7
+
+  built:
+    name: The built app (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE }}
+          package-manager-cache: false
+      - name: Get Electron
+        run: npm ci --no-audit --no-fund && node node_modules/electron/install.js
+      - name: A screen for Linux
+        if: runner.os == 'Linux'
+        run: bash test/linux-screen.sh
+      - name: A hostile Workshop app stays in its box
+        run: npm run -s test:sealed
+      - name: What "npx yinsi-app" starts
+        run: node test/built-run.js --npm
+      # To a Mac the built app is another program than the one from npm, so it would ask
+      # whether it may have the same key, and nobody is there to answer.
+      - name: Take away the key that npx left in the Mac's Keychain
+        if: runner.os == 'macOS'
+        run: security delete-generic-password -s 'Yinsi App Safe Storage' > /dev/null || echo 'there was none'
+      - name: Build it, and start it as people get it
+        if: runner.os != 'Linux'
+        run: node scripts/build.js && node test/built-run.js
+      - name: Build the package, install it, start it, remove it
+        if: runner.os == 'Linux'
+        run: |
+          node scripts/deb.js
+          sudo apt-get install -y -qq ./dist/*.deb
+          node test/built-run.js /opt/yinsi-app/YinsiApp
+          sudo apt-get remove -y -qq yinsi-app
+          test ! -e /opt/yinsi-app
+      - name: Keep the picture of the screen if it failed
+        if: failure() && runner.os == 'macOS'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: built-${{ matrix.os }}
+          path: test-profiles/shots
+          if-no-files-found: ignore
+          retention-days: 7

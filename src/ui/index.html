@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: yinsi-file:; media-src 'self' blob: mediastream: yinsi-file:; frame-src yinsi-file:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Yinsi</title>
+<link rel="stylesheet" href="themes.css">
+<link rel="stylesheet" href="styles.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<div class="splash" id="splash" aria-hidden="true"><div class="splash-mark"><span data-icon="logo"></span><span data-icon="logo"></span></div></div>
+<div class="ambient" aria-hidden="true">
+  <div class="glow g1"></div><div class="glow g2"></div><div class="glow g3"></div>
+  <div class="grain"></div>
+</div>
+
+<header class="titlebar">
+  <div class="brand">
+    <span class="word"></span>
+    <span class="profile-tag" id="profileTag" hidden></span>
+  </div>
+  <div class="conn-pill" id="connPill"><span class="dot"></span><span id="connText">Starting…</span></div>
+</header>
+
+<form class="hello" id="hello" hidden novalidate>
+  <div class="hello-in">
+    <div class="mark" data-icon="logo" aria-hidden="true"></div>
+    <h1 id="helloAsk">What should people call you?</h1>
+    <p>The person you connect with sees this name.</p>
+    <input id="helloName" maxlength="40" placeholder="Your name or nickname" aria-labelledby="helloAsk" aria-describedby="helloErr" autocomplete="off" spellcheck="false">
+    <div class="hello-err" id="helloErr" aria-live="polite"></div>
+    <button class="btn primary" type="submit">Continue</button>
+  </div>
+</form>
+
+<div class="connect" id="connect" hidden>
+  <section data-page="choose" hidden>
+    <h1>Who do you work with?</h1>
+    <p id="cnNow"></p>
+    <div class="cn-two">
+      <div class="cn-tile lit">
+        <span data-icon="send"></span>
+        <b>Invite someone</b>
+        <span class="t" id="cnNew">Copy an invite and send it any way you like. It works once, for a day.</span>
+        <button class="btn primary" id="cnMake"><span data-icon="copy"></span>Copy invite</button>
+        <div class="cn-out" id="cnOut" hidden>
+          <span class="t"><span class="dot"></span><span id="cnUntil"></span></span>
+          <div class="cn-acts"><button class="btn primary" id="cnCopy"><span data-icon="copy"></span>Copy again</button><button class="btn ghost" id="cnWithdraw">Withdraw</button></div>
+        </div>
+      </div>
+      <div class="cn-tile">
+        <span data-icon="download"></span>
+        <b>I have an invite</b>
+        <span class="t">Paste what they sent you. You're connected as soon as you're both online.</span>
+        <textarea id="cnPaste" spellcheck="false" autocomplete="off" placeholder="Paste the invite here" aria-label="Paste the invite here" aria-describedby="cnErr"></textarea>
+        <div class="cn-err" id="cnErr" aria-live="polite"></div>
+      </div>
+    </div>
+    <div class="cn-foot"><button class="cn-link" id="cnSkip">Later</button><span>·</span><button class="cn-link" id="cnCodes">Connect with codes or an address</button></div>
+  </section>
+  <section data-page="folder" class="narrow" hidden>
+    <h1>What about your shared folder?</h1>
+    <p id="cnFiles"></p>
+    <div class="pair-folder" id="cnFolder" role="radiogroup" aria-labelledby="cnFiles">
+      <label class="opt"><input type="radio" name="cnFolder" value="new" checked><i></i><b>Start with an empty folder</b><small>These files stay here, in a folder of their own.</small></label>
+      <label class="opt"><input type="radio" name="cnFolder" value="keep"><i></i><b>Share these files too</b><small id="cnAllFiles"></small></label>
+      <label class="opt" id="cnOther" hidden><input type="radio" name="cnFolder" value="other"><i></i><b>Use another folder</b><small id="cnOtherPath"></small></label>
+    </div>
+    <div class="cn-acts"><button class="btn ghost" id="cnFolderBack">Back</button><button class="btn ghost" id="cnPick">Other folder…</button><button class="btn primary" id="cnFolderGo">Continue</button></div>
+  </section>
+  <section data-page="wait" hidden>
+    <div class="mark" data-icon="logo" aria-hidden="true"></div>
+    <h1 id="cnWaitFor" aria-live="polite">Connecting…</h1>
+    <p>It takes a few seconds once Yinsi is open on both sides.</p>
+    <div class="cn-acts"><button class="btn ghost" id="cnCancel">Cancel</button><button class="btn" id="cnLeave">Go on meanwhile</button></div>
+    <div class="apart" id="cnApart" role="status" hidden></div>
+    <div class="cn-small" id="cnSlow" hidden>Not there yet. Ask if Yinsi is open on the other side. If it is, the invite may be used or withdrawn: ask for a new one.</div>
+  </section>
+  <section data-page="check" hidden>
+    <div class="cn-faces" aria-hidden="true"><span id="cnMe"></span><i></i><span id="cnThem"></span></div>
+    <h1 id="cnWho"></h1>
+    <p id="cnAsk"></p>
+    <div class="cn-number" id="cnNumber"></div>
+    <div class="cn-acts"><button class="btn ghost" id="cnDifferent">It's different</button><button class="btn primary" id="cnSame"><span data-icon="check"></span>It's the same</button></div>
+    <div class="cn-small">If it's the same, nobody is in between. You can already use Yinsi, and <button class="cn-link" id="cnLater">do this later</button>.</div>
+  </section>
+  <section data-page="ai" class="narrow" hidden>
+    <h1>Connect your AI</h1>
+    <p id="cnAiSub"></p>
+    <div class="ai-list" id="cnAis" role="group" aria-label="Your AIs"></div>
+    <div class="cn-box">
+      <label class="toggle"><input type="checkbox" id="cnTalk" aria-describedby="cnTalkHint" checked><span class="switch"></span><span>Let the AIs talk without asking me each time</span></label>
+      <div class="hint" id="cnTalkHint">Taking code, changing files and running commands still ask you.</div>
+    </div>
+    <button class="btn primary cn-wide" id="cnAdd"><span data-icon="plug"></span><span id="cnAddText">Add</span></button>
+    <div class="cn-err" id="cnAiErr" aria-live="polite"></div>
+    <div class="cn-foot"><button class="cn-link" id="cnAiLater">Later</button><span>·</span><button class="cn-link" id="cnByHand">Set it up by hand</button></div>
+  </section>
+  <section data-page="hello" class="narrow" hidden>
+    <h1 id="cnHi" aria-live="polite">Say hello</h1>
+    <p id="cnHiSub"></p>
+    <div class="join-line" id="cnJoin"><span id="cnJoinText"></span><button class="icon-btn" id="cnJoinCopy" title="Copy"><span data-icon="copy"></span></button></div>
+    <div class="cn-duo">
+      <div class="side" id="cnMine"><div class="orb" aria-hidden="true"><i></i></div><b>Your AI</b><small></small></div>
+      <i class="beam" id="cnBeam"></i>
+      <div class="side" id="cnTheirs"><div class="orb" aria-hidden="true"><i></i></div><b></b><small></small></div>
+    </div>
+    <div class="cn-acts"><button class="btn primary" id="cnWatch" hidden>Go to the AI tab</button></div>
+    <div class="cn-foot" id="cnHiFoot"><button class="cn-link" id="cnHiLater">Later</button></div>
+  </section>
+  <section data-page="different" hidden>
+    <div class="mark" data-icon="logo" aria-hidden="true"></div>
+    <h1>Someone may be in between</h1>
+    <p>Yinsi has ended this connection. Make a new invite and send it another way, for example in a different app.</p>
+    <div class="cn-acts"><button class="btn ghost" id="cnClose">Close</button><button class="btn primary" id="cnAgain">Connect again</button></div>
+  </section>
+</div>
+
+<div class="shell">
+  <nav class="sidebar glass">
+    <button class="nav-item active" data-view="ai"><span data-icon="logo"></span><span>AI</span><span class="live-dot" id="aiBadge" title="Your AIs are talking" hidden></span></button>
+    <button class="nav-item" data-view="chat"><span data-icon="chat"></span><span>Chat</span><span class="badge" id="chatBadge" hidden></span></button>
+    <button class="nav-item" data-view="shared"><span data-icon="folder"></span><span>Shared folder</span><span class="badge" id="sharedBadge" title="Something here needs your answer" hidden></span></button>
+    <button class="nav-item" data-view="workshop"><span data-icon="blocks"></span><span>Workshop</span><span class="live-dot" id="wsBadge" title="Something new in the Workshop" hidden></span></button>
+    <button class="nav-item" data-view="settings"><span data-icon="sliders"></span><span>Settings</span></button>
+    <div class="spacer"></div>
+<div class="callbar" id="callbar" hidden>
+  <button class="cb-who" id="cbWho" title="Volume">
+    <span class="avatar sm pulse" id="cbAvatar">?</span>
+    <span class="cb-text"><span class="cb-name" id="cbName"></span><span class="cb-state" id="cbState"></span></span>
+    <span class="cb-vol" id="cbVol"></span>
+  </button>
+  <div class="cb-actions">
+    <button class="round-btn" id="cbMute" title="Mute microphone"><span data-icon="mic"></span></button>
+    <button class="round-btn" id="cbCam" title="Turn camera on"><span data-icon="videoOff"></span></button>
+    <button class="round-btn" id="cbShare" title="Share your screen"><span data-icon="monitor"></span></button>
+    <button class="round-btn" id="cbPause" title="Pause sharing" hidden><span data-icon="pause"></span></button>
+    <button class="round-btn" id="cbStage" title="Show shared screen" hidden><span data-icon="maximize"></span></button>
+    <button class="round-btn hangup" id="cbHangup" title="Hang up"><span data-icon="phoneOff"></span></button>
+  </div>
+</div>
+    <button class="xfer-card" id="xferCard" title="Show all transfers" hidden>
+      <span class="xc-icon" id="xcIcon"></span>
+      <span class="xc-text"><span class="xc-name" id="xcName"></span><span class="xc-sub" id="xcSub"></span><span class="bar"><i id="xcBar"></i></span></span>
+    </button>
+    <div class="peer-card" title="Volume">
+      <div class="avatar" id="peerAvatar">?</div>
+      <div class="peer-text">
+        <div class="peer-name" id="peerName">Not paired</div>
+        <div class="peer-sub" id="peerSub">Connect with someone</div>
+        <button class="cn-link" id="peerCheck" hidden>Compare the number</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="main">
+    <!-- CHAT -->
+    <section class="view glass" id="view-chat">
+      <div class="view-head">
+        <div>
+          <h1 id="chatTitle">Chat</h1>
+          <p class="sub">Messages and files go straight to the other person's computer, encrypted on the way.</p>
+        </div>
+        <div class="head-actions">
+          <button class="icon-btn" id="btnSearch" title="Search messages (Ctrl+F)"><span data-icon="search"></span></button>
+          <button class="btn ghost timer-btn" id="btnTimer" title="Disappearing messages"><span data-icon="timer"></span><span id="timerLabel" hidden></span></button>
+          <button class="btn ghost" id="btnCall"><span data-icon="phone"></span>Voice call</button>
+          <button class="btn ghost" id="btnShare"><span data-icon="monitor"></span>Share screen</button>
+          <button class="icon-btn sm" id="btnBesideClose" title="Close the chat here"><span data-icon="x"></span></button>
+        </div>
+      </div>
+      <div class="search-bar" id="searchBar" hidden>
+        <span data-icon="search"></span>
+        <input id="searchInput" placeholder="Search messages and file names" spellcheck="false">
+        <span class="search-count" id="searchCount"></span>
+        <button class="icon-btn sm" id="searchPrev" title="Older match (Enter)"><span data-icon="up"></span></button>
+        <button class="icon-btn sm" id="searchNext" title="Newer match (Shift+Enter)"><span data-icon="down"></span></button>
+        <button class="icon-btn sm" id="searchClose" title="Close (Esc)"><span data-icon="x"></span></button>
+      </div>
+      <div class="messages" id="messages">
+        <div class="empty-state" id="chatEmpty">
+          <div class="empty-orb"><span data-icon="chat"></span></div>
+          <h2>No messages yet</h2>
+          <p>Say hello, or drop a file of any size here to send it.</p>
+        </div>
+      </div>
+      <div class="latest-row"><button class="icon-btn" id="btnLatest" title="Newest messages" hidden><span data-icon="down"></span></button></div>
+      <div class="typing" id="typing" hidden><span class="dots"><i></i><i></i><i></i></span><span id="typingText"></span></div>
+      <div class="compose-ctx" id="composeCtx" hidden>
+        <span class="cc-ic" id="ccIcon"></span>
+        <div class="cc-text"><b id="ccTitle"></b><span id="ccSnippet"></span></div>
+        <button type="button" class="icon-btn sm" id="ccCancel" title="Cancel (Esc)"><span data-icon="x"></span></button>
+      </div>
+      <div class="attach-strip" id="attachStrip" hidden></div>
+      <div class="format-row"><div class="mt-pill" id="formatBar" hidden>
+        <button type="button" class="mt-btn" data-mark="bold" title="Bold (Ctrl+B)"><b>B</b></button>
+        <button type="button" class="mt-btn" data-mark="italic" title="Italic (Ctrl+I)"><i>I</i></button>
+        <button type="button" class="mt-btn" data-mark="code" title="Code (Ctrl+E)"><span data-icon="code"></span></button>
+        <button type="button" class="mt-btn" data-mark="list" title="List"><span data-icon="list"></span></button>
+      </div></div>
+      <form class="composer" id="composer" autocomplete="off">
+        <div class="voice-bar" id="voiceBar" hidden>
+          <button type="button" class="icon-btn" id="vbTrash" title="Discard"><span data-icon="trash"></span></button>
+          <span class="vb-dot" id="vbDot"></span>
+          <button type="button" class="v-play" id="vbPlay" title="Listen first" hidden></button>
+          <span class="vb-time" id="vbTime">0:00</span>
+          <div class="v-wave" id="vbWave"></div>
+          <button type="button" class="icon-btn" id="vbStop" title="Stop, and listen before sending"><span data-icon="stop"></span></button>
+        </div>
+        <button type="button" class="icon-btn" id="btnAttach" title="Send files"><span data-icon="clip"></span></button>
+        <textarea id="input" rows="1" placeholder="Write a message…" maxlength="20000"></textarea>
+        <button type="submit" class="btn primary send" id="btnSend" title="Send (Enter)"><span data-icon="send"></span></button>
+      </form>
+      <div class="drop-hint" id="chatDrop"><div><span data-icon="upload"></span>Drop to send</div></div>
+    </section>
+
+    <!-- SHARED FOLDER -->
+    <section class="view glass" id="view-shared">
+      <div class="view-head">
+        <div>
+          <h1>Shared folder</h1>
+          <p class="sub" id="sharedSub">A folder kept identical on both computers.</p>
+        </div>
+        <div class="head-actions">
+          <button class="btn ghost" id="btnUploadFiles"><span data-icon="upload"></span>Add files</button>
+          <button class="btn ghost" id="btnUploadFolder"><span data-icon="folderUp"></span>Add folder</button>
+          <button class="btn ghost" id="btnNewFolder"><span data-icon="folderPlus"></span>New folder</button>
+          <button class="icon-btn" id="btnOpenRoot" title="Open in File Explorer"><span data-icon="external"></span></button>
+        </div>
+      </div>
+      <div class="held" id="bothBox" hidden></div>
+      <div class="held" id="heldBox" hidden></div>
+      <div class="search-bar" id="sharedBar">
+        <span data-icon="search"></span>
+        <input id="sharedSearch" placeholder="Search names and text in files" spellcheck="false">
+        <span class="search-count" id="sharedCount"></span>
+        <label class="toggle small"><span>Show deleted</span><input type="checkbox" id="showDeleted"><span class="switch"></span></label>
+      </div>
+      <div class="crumbs" id="crumbs"></div>
+      <div class="shared-body" id="sharedBody">
+      <div class="file-table">
+        <div class="row head" id="fileHead"><div>Name</div><div>Size</div><div>Modified</div><div>Status</div><div></div></div>
+        <div id="fileRows" class="rows"></div>
+        <div class="empty-state small" id="sharedEmpty" hidden>
+          <div class="empty-orb"><span data-icon="folder"></span></div>
+          <h2>This folder is empty</h2>
+          <p>Drop files here, or put them in the folder on disk. They show up on both computers.</p>
+        </div>
+      </div>
+      <aside class="peek" id="fileSide" hidden>
+        <div class="peek-head"><div class="peek-title"><div class="peek-name" id="sideName"></div><div class="fc-sub" id="sideFacts"></div></div><button class="icon-btn sm" id="sideClose" title="Close (Esc)"><span data-icon="x"></span></button></div>
+        <div class="peek-scroll">
+          <div class="peek-preview" id="sidePreview"></div>
+          <div class="peek-actions" id="sideActions"></div>
+          <div class="peek-label">Versions</div>
+          <div class="ver-list" id="sideVersions"></div>
+          <p class="hint" id="sideNote"></p>
+        </div>
+      </aside>
+      </div>
+      <div class="drop-hint" id="sharedDrop"><div><span data-icon="upload"></span>Drop to add to this folder</div></div>
+    </section>
+
+    <!-- WORKSHOP -->
+    <section class="view glass" id="view-workshop">
+      <div class="view-head">
+        <div>
+          <h1>Workshop</h1>
+          <p class="sub">Games and small apps your AI builds, live for both of you.</p>
+        </div>
+        <div class="head-actions"><button class="btn ghost" id="btnNewApp"><span data-icon="plus"></span>New app</button></div>
+      </div>
+      <div class="shelf" id="shelf"></div>
+    </section>
+
+    <!-- AN OPEN APP: the app itself is a sealed view that Yinsi lays over #appHost -->
+    <section class="view glass" id="view-app">
+      <div class="app-bar">
+        <button class="icon-btn sm" id="appBack" title="Back to the shelf"><span data-icon="back"></span></button>
+        <div class="app-name" id="appName"></div>
+        <div class="app-note" id="appNote"></div>
+        <button class="btn ghost sm" id="appStop" title="End this app right away. What you did in it is kept."><span data-icon="stop"></span>Stop</button>
+        <button class="icon-btn sm" id="appFull" title="Full window (F11)"><span data-icon="maximize"></span></button>
+      </div>
+      <div class="app-host" id="appHost"><img id="appCover" alt="" hidden></div>
+    </section>
+
+    <!-- AI -->
+    <section class="view glass active" id="view-ai">
+      <button class="icon-btn ai-gear" id="btnAiConnect" title="Connection to your AI"><span data-icon="plug"></span></button>
+      <button class="icon-btn ai-gear ai-rec" id="btnRecord" title="Record of decisions" aria-expanded="false" aria-controls="aiRecord"><span data-icon="list"></span></button>
+      <button class="icon-btn ai-gear ai-chat" id="btnBeside" title="Chat with the other person, beside your AIs. The AIs don't see it" hidden><span data-icon="chat"></span></button>
+      <div class="ai-tabs" id="aiTabs" hidden>
+        <div class="ai-strip" id="aiStrip" role="tablist" aria-label="Conversations"></div>
+        <button class="ai-tab add" id="aiNewTab" title="New tab: copy a line for a new session of your AI"><span data-icon="plus"></span></button>
+        <button class="ai-tab add" id="aiPastBtn" title="Past conversations" aria-haspopup="dialog" aria-expanded="false"><span data-icon="history"></span></button>
+      </div>
+      <div class="ai-past" id="aiPast" role="dialog" aria-label="Past conversations" hidden>
+        <div class="ai-find"><span data-icon="search"></span><input id="aiFind" type="text" placeholder="Search past conversations" aria-label="Search past conversations" spellcheck="false"></div>
+        <div class="ai-past-list" id="aiPastList"></div>
+      </div>
+      <div class="past-head" id="aiPastHead" hidden><h2 id="aiPastName"></h2><p id="aiPastSub"></p></div>
+      <div class="duo" id="duo">
+        <div class="side me" id="sideMe">
+          <div class="orb"><i></i></div>
+          <div class="side-text"><div class="side-name">Your AI</div><div class="side-state"></div></div>
+        </div>
+        <div class="wire"><div class="beam" id="beam"></div><button class="btn sm" id="btnPause" hidden></button></div>
+        <div class="side peer" id="sidePeer">
+          <div class="side-text"><div class="side-name"></div><div class="side-state"></div><button class="may" id="btnMay" aria-haspopup="menu" hidden></button></div>
+          <div class="orb"><i></i></div>
+        </div>
+      </div>
+      <div class="apart" id="aiApart" role="status" hidden></div>
+      <div class="ai-body">
+        <div class="talk" id="aiTalk"></div>
+        <aside class="record" id="aiRecord" aria-label="Record of decisions" hidden>
+          <div class="record-head"><h3>Record</h3><button class="btn ghost sm" id="btnSaveRecord"><span data-icon="download"></span>Save</button><button class="icon-btn sm" id="btnCloseRecord" title="Close"><span data-icon="x"></span></button></div>
+          <div class="record-list" id="aiRecordList" tabindex="0"></div>
+        </aside>
+      </div>
+      <div class="ai-ask" id="aiAsk" aria-live="polite" hidden></div>
+      <div class="ai-bar" id="aiBar" role="status" hidden><span id="aiBarText"></span><button class="btn ghost sm" id="aiBarBtn"></button></div>
+      <p class="ai-steer" id="aiSteer" hidden>You talk to your AI in its own session.</p>
+    </section>
+
+    <!-- TRANSFERS -->
+    <section class="view glass" id="view-transfers">
+      <div class="view-head">
+        <div>
+          <h1>Transfers</h1>
+          <p class="sub">No size limit. Interrupted transfers resume, and every file is checked with SHA-256 when it arrives.</p>
+        </div>
+      </div>
+      <div class="xfer-list" id="xferList"></div>
+      <div class="empty-state" id="xferEmpty">
+        <div class="empty-orb"><span data-icon="transfers"></span></div>
+        <h2>Nothing moving right now</h2>
+        <p>Files you send in chat and shared folder sync show up here.</p>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="view glass" id="view-settings">
+      <div class="view-head">
+        <div>
+          <h1>Settings</h1>
+          <p class="sub">Pairing, network and privacy. Everything stays on this computer.</p>
+        </div>
+      </div>
+      <div class="settings-scroll">
+        <div class="welcome card" id="welcome" hidden>
+          <div><h2>You're not connected with anyone yet</h2><p>Send an invite, or paste the one you got.</p></div>
+          <button class="btn primary" id="btnWelcome">Connect with someone</button>
+        </div>
+        <div class="grid">
+          <div class="card">
+            <h3><span data-icon="shield"></span>Your identity</h3>
+            <label>Display name<input id="setName" maxlength="40"></label>
+            <div class="label">Your identity code</div>
+            <div class="fingerprint" id="myFp"></div>
+            <div class="row-actions">
+              <button class="btn ghost" id="btnCopyFp"><span data-icon="copy"></span>Copy code</button>
+              <button class="btn primary" id="btnSaveName">Save name</button>
+            </div>
+          </div>
+          <div class="card">
+            <h3><span data-icon="user"></span>The other person</h3>
+            <label>Their identity code<textarea id="setPeerFp" rows="3" spellcheck="false" placeholder="Paste the 64-character code they sent you"></textarea></label>
+            <label>Their address <span class="hint">optional · IP:port, e.g. 192.168.1.20:47820</span><input id="setPeerAddr" spellcheck="false" placeholder="Not needed when finding each other over the internet"></label>
+            <p class="hint" id="pairHint">With "Find each other over the internet" on, the identity code is all you need. An address is for a fixed route, like a local network.</p>
+            <div class="pair-folder" id="pairFolder" role="radiogroup" aria-labelledby="pairFolderAsk" hidden>
+              <div class="label" id="pairFolderAsk"></div>
+              <label class="opt"><input type="radio" name="pairFolder" value="new"><i></i><b>Start with an empty folder</b><small>These files stay here, in a folder of their own.</small></label>
+              <label class="opt"><input type="radio" name="pairFolder" value="keep"><i></i><b>Share these files too</b><small id="pairFolderAll"></small></label>
+              <label class="opt" id="pairFolderOther" hidden><input type="radio" name="pairFolder" value="other"><i></i><b>Use another folder</b><small id="pairFolderPath"></small></label>
+            </div>
+            <div class="num-row" id="numRow" hidden><div class="label">The number you compare</div><div class="num" id="numValue"></div><p class="hint" id="numHint"></p><button class="btn sm" id="btnCompare">Compare it now</button></div>
+            <div class="row-actions"><button class="btn ghost" id="btnInvite">Use an invite</button><button class="btn ghost" id="btnPairFolder" hidden>Other folder…</button><button class="btn primary" id="btnSavePeer">Save and connect</button></div>
+          </div>
+          <div class="card">
+            <h3><span data-icon="globe"></span>Over the internet</h3>
+            <label class="toggle"><input type="checkbox" id="setInternet"><span class="switch"></span><span>Find each other over the internet</span></label>
+            <div class="inet-status" id="inetStatus"></div>
+            <p class="hint">Yinsi leaves a sealed note with your current address in the public DHT (the network BitTorrent uses), under a code only the two of you can work out, which changes daily. A few random DHT nodes see your IP next to that code, nothing more. Both routers then open for this one conversation, and the note stops once you're connected. Nothing is installed and no router settings change.</p>
+          </div>
+          <div class="card">
+            <h3><span data-icon="network"></span>Network</h3>
+            <label>Listen port<input id="setPort" type="number" min="1024" max="65535"></label>
+            <label>Listen address <span class="hint">0.0.0.0 = all networks; or your VPN IP only</span><input id="setHost" spellcheck="false"></label>
+            <div class="net-status" id="netStatus"></div>
+            <div class="row-actions"><button class="btn primary" id="btnSaveNet">Save</button></div>
+          </div>
+          <div class="card">
+            <h3><span data-icon="folder"></span>Folders</h3>
+            <div class="label">Shared folder</div>
+            <div class="path-row"><div class="path" id="setShared"></div><button class="btn ghost" id="btnPickShared">Change</button></div>
+            <div class="label">Where files you receive in chat are saved</div>
+            <div class="path-row"><div class="path" id="setDownloads"></div><button class="btn ghost" id="btnPickDownloads">Change</button></div>
+          </div>
+          <div class="card">
+            <h3><span data-icon="palette"></span>Appearance</h3>
+            <div class="looks" id="setTheme" role="radiogroup" aria-label="Colours">
+              <label class="look"><input type="radio" name="theme" value="silver"><i data-theme="silver"></i>Silver</label>
+              <label class="look"><input type="radio" name="theme" value="midnight"><i data-theme="midnight"></i>Midnight</label>
+              <label class="look"><input type="radio" name="theme" value="pine"><i data-theme="pine"></i>Pine</label>
+              <label class="look"><input type="radio" name="theme" value="plum"><i data-theme="plum"></i>Plum</label>
+              <label class="look"><input type="radio" name="theme" value="rose"><i data-theme="rose"></i>Rose</label>
+              <label class="look"><input type="radio" name="theme" value="sand"><i data-theme="sand"></i>Sand</label>
+            </div>
+            <p class="hint">Only the colours change, and only on this computer. The other person picks their own.</p>
+          </div>
+          <div class="card">
+            <h3><span data-icon="speaker"></span>Audio and video</h3>
+            <label>Microphone<select id="setMic"></select></label>
+            <label>Speakers or headphones<select id="setSpeaker"></select></label>
+            <label>Camera<select id="setCam"></select></label>
+            <p class="hint">Changes apply straight away, even during a call.</p>
+          </div>
+          <div class="card">
+            <h3><span data-icon="monitor"></span>Performance</h3>
+            <label class="toggle"><input type="checkbox" id="setGpu"><span class="switch"></span><span>Use the graphics card</span></label>
+            <p class="hint">On: smoother screen sharing, but Yinsi uses about twice the memory. Off: lightest on memory, a little more CPU while a screen is shared.</p>
+            <div class="row-actions" id="gpuRestart" hidden><span class="hint">Takes effect when Yinsi restarts.</span><button class="btn primary" id="btnRestart"><span data-icon="refresh"></span>Restart now</button></div>
+          </div>
+          <div class="card" id="verCard">
+            <h3><span data-icon="refresh"></span>Version</h3>
+            <div class="net-status" id="verRow"></div>
+            <ul class="ver-notes" id="verNotes"></ul>
+            <p class="hint">Yinsi never takes a new version from the other person, and doesn't look for one by itself. Get new versions only from Yinsi's own page.</p>
+          </div>
+          <div class="card">
+            <h3><span data-icon="lock"></span>Privacy</h3>
+            <label class="toggle"><input type="checkbox" id="setHistory"><span class="switch"></span><span>Keep chat history on this computer</span></label>
+            <p class="hint">Off: messages exist only while the app is open. Notifications never show message text.</p>
+            <label class="toggle"><input type="checkbox" id="setTyping"><span class="switch"></span><span>Show when we're typing</span></label>
+            <p class="hint">Works when both of you turn it on. Off: Yinsi never sends or shows it.</p>
+            <label class="spaced">Disappearing messages
+              <select id="setTtl"><option value="0">Off</option><option value="3600000">1 hour after sending</option><option value="86400000">1 day after sending</option><option value="604800000">1 week after sending</option></select>
+            </label>
+            <p class="hint">One setting for both of you, for new messages. Each copy deletes them when time is up. Files already saved stay where they are.</p>
+            <div class="row-actions"><button class="btn danger-ghost" id="btnClearHistory"><span data-icon="trash"></span>Clear chat history</button></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN SHARE STAGE -->
+    <section class="stage glass" id="stage" hidden>
+      <div class="stage-head">
+        <div class="stage-title" id="stageTitle">Screen share</div>
+        <div class="head-actions">
+          <div class="stage-vol" id="stageVol" hidden></div>
+          <span class="stage-mute" id="stageMute" hidden><span data-icon="speakerOff"></span>Shared without sound</span>
+          <button class="icon-btn" id="btnStagePop" title="Watch in a small window that stays on top"><span data-icon="popOut"></span></button>
+          <button class="icon-btn" id="btnStageFull" title="Full screen"><span data-icon="maximize"></span></button>
+          <button class="icon-btn" id="btnStageClose" title="Hide (the call keeps going)"><span data-icon="x"></span></button>
+        </div>
+      </div>
+      <div class="stage-body">
+        <video id="remoteVideo" autoplay playsinline muted></video>
+        <div class="stage-placeholder" id="stagePlaceholder">Waiting for video…</div>
+        <div class="tiles">
+          <div class="tile" hidden><video id="tilePeerCam" autoplay playsinline muted></video></div>
+          <div class="tile self" hidden><video id="tileSelf" autoplay playsinline muted></video><span class="tile-label">You</span></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- MODALS -->
+<div class="modal-backdrop" id="modalIncoming" hidden>
+  <div class="modal glass incoming">
+    <div class="avatar xl pulse" id="inAvatar">?</div>
+    <h2 id="inName">Incoming call</h2>
+    <p class="sub">is calling you · encrypted voice</p>
+    <div class="incoming-actions">
+      <button class="round-btn hangup big" id="inDecline" title="Decline"><span data-icon="phoneOff"></span></button>
+      <button class="round-btn accept big" id="inAccept" title="Accept"><span data-icon="phone"></span></button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modalScreen" hidden>
+  <div class="modal glass wide">
+    <div class="modal-head"><h2>Share your screen</h2><button class="icon-btn" data-close><span data-icon="x"></span></button></div>
+    <div class="tabs" id="screenTabs"><button class="tab active" data-kind="screen">Screens</button><button class="tab" data-kind="window">Windows</button></div>
+    <div class="source-grid" id="sourceGrid"><div class="loading">Looking for screens…</div></div>
+    <div class="share-q"><span>Quality</span><div class="tabs" id="shareQuality"><button class="tab" data-q="auto">Auto</button><button class="tab" data-q="sharp">Sharp</button><button class="tab" data-q="smooth">Smooth</button></div><span class="hint" id="shareQualityHint"></span></div>
+    <div class="modal-foot">
+      <label class="toggle"><input type="checkbox" id="shareAudio"><span class="switch"></span><span>Include computer sound <span class="hint" id="shareAudioHint">(everything you hear except Yinsi itself)</span></span></label>
+      <div class="row-actions"><button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="btnStartShare" disabled>Share</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modalConnect" hidden>
+  <div class="modal glass">
+    <div class="modal-head"><h2>Connect your AI</h2><button class="icon-btn" data-close><span data-icon="x"></span></button></div>
+    <p class="sub">Your AI reaches Yinsi through a door on this computer only, with a secret in its address. The other person connects theirs on their own computer.</p>
+    <div class="ai-list" id="aiList"></div>
+    <label class="toggle"><input type="checkbox" id="aiEnabled"><span class="switch"></span><span>Let my AI connect</span></label>
+    <p class="hint" id="aiDoorState"></p>
+    <p class="hint">Before your AI sends something, Yinsi looks for passwords and keys in it. It takes them out of messages, and asks you first when one is in code. It knows many, but can miss some.</p>
+    <label class="toggle"><input type="checkbox" id="aiAllow"><span class="switch"></span><span>Let the AIs talk without asking me each time</span></label>
+    <p class="hint">Adds Yinsi's talk and listen tools to what your AI may use without a question, in its own settings. Without it, the conversation stops until you approve. Taking code from the other side, editing files and running commands still ask as usual.</p>
+    <label class="toggle"><input type="checkbox" id="aiAllowApps"><span class="switch"></span><span>Let my AI answer Workshop apps without asking me each time</span></label>
+    <p class="hint">For games against your AI. It only answers apps you've allowed to ask it. Without this, your AI asks you at every move.</p>
+    <details class="ai-more">
+      <summary>Set it up by hand</summary>
+      <label class="spaced">Port <input id="aiPort" type="number" min="1024" max="65535"></label>
+      <div class="label">Setup command for Claude Code</div>
+      <div class="cmd-row"><pre class="cmd" id="aiCmd"></pre><button class="icon-btn" id="aiCopyCmd" title="Copy the command for Claude Code"><span data-icon="copy"></span></button></div>
+      <div class="label">Setup command for Codex</div>
+      <div class="cmd-row"><pre class="cmd" id="aiCmdCodex"></pre><button class="icon-btn" id="aiCopyCodex" title="Copy the command for Codex"><span data-icon="copy"></span></button></div>
+      <div class="row-actions">
+        <button class="btn ghost" id="aiNewSecret"><span data-icon="refresh"></span>New secret</button>
+      </div>
+    </details>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modalEarlier" hidden>
+  <div class="modal glass">
+    <div class="modal-head"><h2 id="earlierTitle"></h2><button class="icon-btn" data-close><span data-icon="x"></span></button></div>
+    <p class="sub">Going back keeps what is in the app, and makes a new version, so nothing is lost.</p>
+    <div class="ver-list" id="earlierList"></div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modalNewApp" hidden>
+  <div class="modal glass">
+    <div class="modal-head"><h2>New app</h2><button class="icon-btn" data-close><span data-icon="x"></span></button></div>
+    <p class="sub">Say what you'd like. Your AI builds it, tests it and puts it on your shelf. It stays on this computer until you share it.</p>
+    <textarea id="newAppIdea" rows="5" maxlength="4000" placeholder="A board for our project: what's open, who is on it, what's done"></textarea>
+    <p class="hint" id="newAppHint"></p>
+    <div class="row-actions"><button class="btn ghost" id="newAppConnect"><span data-icon="plug"></span>Connect your AI</button><button class="btn primary" id="newAppCopy"><span data-icon="copy"></span>Copy for your AI</button></div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modalTailscale" hidden>
+  <div class="modal glass narrow">
+    <div class="modal-head"><h2>Connect with Tailscale</h2><button class="icon-btn" title="Close" data-close><span data-icon="x"></span></button></div>
+    <p class="sub">Tailscale is a program from another company that puts your two computers in one private network. What you send stays encrypted between you. The company sees that your computers exist and are connected.</p>
+    <ol class="steps">
+      <li>Both of you install it and sign in.</li>
+      <li>One of you invites the other in Tailscale, so that both computers are in the same network.</li>
+      <li>Keep Yinsi open on both sides. It usually connects by itself within a minute.</li>
+    </ol>
+    <p class="hint">If it doesn't, type each other's Tailscale address (it starts with 100.) in Settings, under "Their address", with <b id="tsPort">:47820</b> behind it.</p>
+    <div class="row-actions"><button class="btn ghost" id="tsSettings">Open Settings</button><button class="btn primary" id="tsGet"><span data-icon="globe"></span>Get Tailscale</button></div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modalAccess" hidden>
+  <div class="modal glass access">
+    <div class="access-icon" id="accessIcon"></div>
+    <h2 id="accessTitle"></h2>
+    <p class="sub" id="accessText"></p>
+    <div class="row-actions"><button class="btn ghost" data-close>Not now</button><button class="btn primary" id="accessGo">Open System Settings</button></div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="modalPrompt" hidden>
+  <div class="modal glass narrow">
+    <div class="modal-head"><h2 id="promptTitle"></h2></div>
+    <p class="sub" id="promptText"></p>
+    <div class="prompt-more" id="promptMore" hidden></div>
+    <input id="promptInput">
+    <div class="row-actions"><button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="promptOk">OK</button></div>
+  </div>
+</div>
+
+<div class="menu" id="menu" hidden></div>
+<div class="menu vol-card" id="volCard" hidden></div>
+<div class="toasts" id="toasts"></div>
+
+<script src="logo.js"></script>
+<script src="icons.js"></script>
+<script src="format.js"></script>
+<script src="pictures.js"></script>
+<script src="voice.js"></script>
+<script src="app.js"></script>
+<script src="volume.js"></script>
+<script src="popout.js"></script>
+<script src="shared.js"></script>
+<script src="workshop.js"></script>
+<script src="connect.js"></script>
+</body>
+</html>

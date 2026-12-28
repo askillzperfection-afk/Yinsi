@@ -1,0 +1,33 @@
+/* Yinsi's look for Workshop apps: silver on soft graphite. An app can override any of it. */
+:root {
+  --text: rgb(var(--tone-244)); --text-2: rgb(var(--tone-161)); --text-3: rgb(var(--tone-113));
+  --glass: rgba(var(--tone-255), .045); --glass-2: rgba(var(--tone-255), .08); --glass-3: rgba(var(--tone-255), .13);
+  --stroke: rgba(var(--tone-255), .09); --stroke-2: rgba(var(--tone-255), .17);
+  --silver: linear-gradient(135deg, rgb(var(--accent-1)) 0%, rgb(var(--accent-2)) 35%, rgb(var(--accent-3)) 100%);
+  --danger: #e5484d; --ease: cubic-bezier(.2, .8, .2, 1);
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body { font: 15px/1.55 var(--font); color: var(--text); background: transparent; user-select: none; -webkit-font-smoothing: antialiased; }
+h1, h2, h3 { font-weight: 600; letter-spacing: -.01em; margin: 0; }
+h1 { font-size: 26px; } h2 { font-size: 19px; } h3 { font-size: 15px; }
+p { margin: 0; } .muted { color: var(--text-2); } .small { font-size: 13px; }
+button { font: inherit; font-size: 14px; font-weight: 500; color: var(--text); height: 40px; padding: 0 17px; border-radius: 12px; cursor: pointer;
+  border: 1px solid var(--stroke-2); background: var(--glass); transition: background .2s, border-color .2s, transform .15s var(--ease); }
+button:hover { background: var(--glass-3); } button:active { transform: scale(.97); } button:disabled { opacity: .4; pointer-events: none; }
+button.primary { background: var(--silver); color: rgb(var(--tone-11)); border-color: rgba(var(--tone-255), .5); font-weight: 600; }
+button.quiet { background: transparent; border-color: transparent; color: var(--text-2); }
+:focus-visible { outline: 2px solid rgba(var(--tone-255), .55); outline-offset: 2px; }
+input, textarea, select { font: inherit; color: var(--text); background: rgba(0, 0, 0, .28); border: 1px solid var(--stroke-2); border-radius: 12px; padding: 10px 14px; user-select: text; outline: none; }
+input:focus, textarea:focus, select:focus { border-color: rgba(var(--tone-255), .3); }
+select option { background: rgb(var(--tone-24)); }
+.card { background: var(--glass); border: 1px solid var(--stroke); border-radius: 18px; padding: 22px; }
+.row { display: flex; align-items: center; gap: 12px; } .col { display: flex; flex-direction: column; gap: 12px; } .spread { justify-content: space-between; }
+.center { min-height: 100%; display: grid; place-items: center; }
+.pill { display: inline-flex; align-items: center; gap: 8px; padding: 5px 13px; border-radius: 99px; font-size: 13px; background: var(--glass); border: 1px solid var(--stroke); color: var(--text-2); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: rgb(var(--tone-82)); } .dot.on { background: rgb(var(--tone-250)); }
+::-webkit-scrollbar { width: 10px; } ::-webkit-scrollbar-thumb { background: rgba(var(--tone-255), .13); border-radius: 9px; border: 3px solid transparent; background-clip: padding-box; }
+@media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; transition-duration: .01ms !important; } }

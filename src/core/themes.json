@@ -1,0 +1,32 @@
+{
+  "silver": {
+    "name": "Silver",
+    "back": "#202022",
+    "buttons": "#d4d4d8"
+  },
+  "midnight": {
+    "name": "Midnight",
+    "back": "#1a212a",
+    "buttons": "#c0d6f6"
+  },
+  "pine": {
+    "name": "Pine",
+    "back": "#1a231e",
+    "buttons": "#bfddcc"
+  },
+  "plum": {
+    "name": "Plum",
+    "back": "#221e27",
+    "buttons": "#dccded"
+  },
+  "rose": {
+    "name": "Rose",
+    "back": "#281d1e",
+    "buttons": "#f0c9ce"
+  },
+  "sand": {
+    "name": "Sand",
+    "back": "#261f18",
+    "buttons": "#e8d0ba"
+  }
+}

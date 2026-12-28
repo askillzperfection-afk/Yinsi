@@ -1,0 +1,445 @@
+<title>Chess</title>
+<style>
+  body { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 300px; gap: 14px 22px; padding: 20px; height: 100%; }
+  #boardWrap { display: grid; place-items: center; min-width: 0; min-height: 0; container-type: size; }
+  #board { width: min(100cqw, 100cqh); aspect-ratio: 1; display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); border-radius: 16px; overflow: hidden; border: 1px solid var(--stroke-2); box-shadow: 0 24px 60px rgba(0, 0, 0, .45); }
+  .sq { position: relative; height: auto; padding: 0; border: 0; border-radius: 0; display: grid; place-items: center; transition: none; font: 400 calc(min(100cqw, 100cqh) / 8 * .8)/1 "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", "DejaVu Sans", sans-serif; }
+  .sq:active { transform: none; }
+  .sq.l, .sq.l:hover { background: #a9abb3; } .sq.d, .sq.d:hover { background: #5b5e68; }
+  .sq.last::before, .sq.sel::before, .sq.check::before { content: ""; position: absolute; inset: 0; background: rgba(226, 194, 105, .38); }
+  .sq.sel::before { background: rgba(226, 194, 105, .62); } .sq.check::before { background: radial-gradient(circle, rgba(229, 72, 77, .85), rgba(229, 72, 77, .15) 75%); }
+  .sq.to::after { content: ""; position: absolute; width: 26%; height: 26%; border-radius: 50%; background: rgba(20, 20, 24, .38); }
+  .sq.to.take::after { width: 88%; height: 88%; background: none; border: calc(min(100cqw, 100cqh) / 8 * .07) solid rgba(20, 20, 24, .38); }
+  .sq:focus-visible { outline: 3px solid #fff; outline-offset: -4px; z-index: 2; }
+  .pc { position: relative; pointer-events: none; transform: translateY(-3%); }
+  .pc.w { color: #fbfbfc; -webkit-text-stroke: .022em #26272c; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .35)); }
+  .pc.b { color: #17181c; -webkit-text-stroke: .012em #85878f; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .25)); }
+  .co { position: absolute; font: 600 11px/1 var(--font); color: rgba(20, 20, 24, .55); } .d .co { color: rgba(255, 255, 255, .5); } .co.f { right: 5px; bottom: 4px; } .co.r { left: 5px; top: 5px; }
+  #drag { position: fixed; pointer-events: none; z-index: 9; line-height: 1; font-family: "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", "DejaVu Sans", sans-serif; transform: translate(-50%, -53%); }
+  #look { grid-column: 1; } #look button { width: 40px; height: 36px; padding: 0; flex: none; } #look input { flex: 1; min-width: 0; padding: 0; border: 0; background: none; accent-color: #d4d4d8; } #lookAt { min-width: 112px; text-align: right; font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  aside { grid-area: 1 / 2 / span 2; display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .who { display: flex; align-items: center; gap: 11px; padding: 13px 16px; border-radius: 16px; border: 1px solid var(--stroke); background: var(--glass); }
+  .who.on { border-color: rgba(255, 255, 255, .34); background: var(--glass-2); }
+  .chip { width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--stroke-2); flex: none; } .chip.w { background: #fafafa; } .chip.b { background: #131316; }
+  .who b { font-weight: 600; } .who .taken { margin-left: auto; color: var(--text-2); font-size: 13px; }
+  .who > div { min-width: 0; } .who .st { font-size: 13px; color: var(--text-2); }
+  #say { font-size: 14px; padding: 11px 15px; border-radius: 6px 16px 16px 16px; background: var(--glass-2); border: 1px solid var(--stroke); user-select: text; overflow-wrap: anywhere; }
+  #moves { flex: 1; min-height: 60px; overflow-y: auto; display: grid; grid-template-columns: 34px 1fr 1fr; align-content: start; gap: 3px 8px; font-size: 14px; padding: 4px 6px; }
+  #moves span:nth-child(3n+1) { color: var(--text-3); }
+  #moves button { all: unset; cursor: pointer; border-radius: 6px; padding: 0 6px; margin-left: -6px; } #moves button:hover { background: var(--glass-2); } #moves button.on { background: var(--glass-3); } #moves button:focus-visible { outline: 2px solid rgba(255, 255, 255, .55); }
+  #msg { font-size: 14px; min-height: 22px; }
+  .btns { display: flex; flex-wrap: wrap; gap: 9px; } .btns button { flex: 1; min-width: 0; padding: 0 12px; white-space: nowrap; }
+  #menu { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(var(--tone-8), .82); z-index: 5; padding: 20px; overflow: auto; }
+  #menu .card { width: min(520px, 100%); padding: 30px; background: rgb(var(--tone-20)); }
+  .opt { display: flex; align-items: center; width: 100%; height: auto; padding: 15px 18px; text-align: left; gap: 14px; } .opt div { flex: 1; } .opt small { display: block; color: var(--text-2); font-weight: 400; font-size: 13px; }
+  .seg { display: flex; gap: 6px; } .seg button { height: 34px; padding: 0 13px; font-size: 13px; } .seg button[aria-pressed=true] { background: var(--glass-3); border-color: rgba(255, 255, 255, .4); }
+  #promo { position: fixed; z-index: 6; display: flex; gap: 6px; padding: 8px; border-radius: 16px; background: rgb(var(--tone-28)); border: 1px solid var(--stroke-2); } #promo button { width: 60px; height: 60px; padding: 0; font: 40px/1 "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", "DejaVu Sans", sans-serif; }
+  @media (max-width: 760px) { body { grid-template-columns: minmax(0, 1fr) 210px; padding: 14px; gap: 14px; } }
+</style>
+<div id="boardWrap"><div id="board" role="grid" aria-label="Chess board"></div></div>
+<div id="look" class="row" hidden><button type="button" data-go="-9999" aria-label="To the start">|&#9664;</button><button type="button" data-go="-1" aria-label="One back">&#9664;</button><input type="range" min="0" aria-label="Look back"><button type="button" data-go="1" aria-label="One on">&#9654;</button><button type="button" data-go="9999" aria-label="To the end">&#9654;|</button><span id="lookAt"></span></div>
+<aside>
+  <div class="who" id="top"></div>
+  <div id="say" hidden></div>
+  <div id="moves" aria-label="Moves"></div>
+  <div id="msg" role="status"></div>
+  <div class="who" id="bottom"></div>
+  <div class="btns" id="btns"></div>
+</aside>
+<div id="menu" hidden><div class="card col" id="menuCard"></div></div>
+<div id="promo" hidden></div>
+
+<script src="chess-rules.js"></script>
+<script src="chess-engine.js"></script>
+<script id="rules">
+// ---------- a game, as both computers work it out ----------
+// players: { w, b }, each 'p1', 'p2', 'ai', 'cpu' or 'here' (someone at the same screen)
+const Match = (() => {
+  const fresh = (players, extra = {}) => ({ players, pos: Chess.START, seen: { [Chess.key(Chess.START)]: 1 }, sans: [], last: null, over: null, draw: '', say: '', ...extra });
+  const colorOf = (g, who) => (g.players.w === who ? 'w' : g.players.b === who ? 'b' : '');
+  function move(g, text, say) {
+    if (g.over) throw new Error('This game is over');
+    const m = typeof text === 'string' && Chess.parse(g.pos, text);
+    if (!m) throw new Error('That move isn\'t legal');
+    g.sans.push(Chess.san(g.pos, m));
+    g.pos = Chess.play(g.pos, m);
+    const k = Chess.key(g.pos);
+    if (!g.pos.h) g.seen = {}; // nothing from before can come back
+    g.seen[k] = (g.seen[k] || 0) + 1;
+    g.last = [m.f, m.t];
+    g.draw = '';
+    if (typeof say === 'string') { g.say = say.slice(0, 200); (g.says = g.says || {})[g.sans.length] = g.say; }
+    g.over = Chess.ending(g.pos, g.seen);
+  }
+  const other = (c) => (c === 'w' ? 'b' : 'w');
+  /** Against each other: both computers run this. */
+  const together = {
+    initial: { game: null, wins: { p1: 0, p2: 0, draw: 0 }, white: '' },
+    reduce(s, a, i) {
+      const g = s.game;
+      if (a.t === 'start') {
+        if (g && !g.over) throw new Error('A game is going on');
+        s.white = s.white ? (s.white === 'p1' ? 'p2' : 'p1') : i.random() < .5 ? 'p1' : 'p2';
+        s.game = fresh({ w: s.white, b: s.white === 'p1' ? 'p2' : 'p1' });
+        return;
+      }
+      if (!g) throw new Error('Start a game first');
+      if (g.over) throw new Error('This game is over');
+      const mine = colorOf(g, i.by);
+      if (a.t === 'move') {
+        if ((g.pos.w ? 'w' : 'b') !== mine) throw new Error('It isn\'t your turn');
+        move(g, a.m);
+      } else if (a.t === 'resign') g.over = { win: other(mine), why: 'Resigned' };
+      else if (a.t === 'draw') { if (g.draw && g.draw !== i.by) g.over = { win: '', why: 'Agreed draw' }; else g.draw = i.by; }
+      else throw new Error('Unknown action');
+      if (g.over) s.wins[g.over.win ? g.players[g.over.win] : 'draw']++;
+    },
+  };
+  /** On this computer only: against the computer, your AI, or someone beside you. */
+  const alone = {
+    initial: { game: null },
+    reduce(s, a, i) {
+      const g = s.game;
+      if (a.t === 'start') {
+        if (!['ai', 'cpu', 'here'].includes(a.foe)) throw new Error('Against whom?');
+        const white = a.white === undefined ? i.random() < .5 : !!a.white;
+        s.game = fresh(white ? { w: 'me', b: a.foe } : { w: a.foe, b: 'me' }, { level: [1, 2, 3].includes(a.level) ? a.level : 2 });
+        return;
+      }
+      if (!g) throw new Error('Start a game first');
+      if (a.t === 'close') { s.game = null; return; }
+      if (a.t === 'back') { // take back: to before your own last move
+        const foe = g.players.w === 'me' ? g.players.b : g.players.w;
+        const n = foe === 'here' ? 1 : colorOf(g, 'me') === (g.pos.w ? 'w' : 'b') ? 2 : 1;
+        if (g.sans.length < n) throw new Error('Nothing to take back');
+        const kept = g.sans.slice(0, -n);
+        const says = g.says || {};
+        s.game = fresh(g.players, { level: g.level });
+        for (const t of kept) { const list = Chess.legal(s.game.pos); move(s.game, Chess.text(list.find((m) => Chess.san(s.game.pos, m, list) === t)), says[s.game.sans.length + 1]); }
+        return;
+      }
+      if (g.over) throw new Error('This game is over');
+      const turn = g.players[g.pos.w ? 'w' : 'b'];
+      if (a.t === 'move') {
+        if ((turn === 'ai') !== !!i.ai || (turn === 'cpu') !== !!a.cpu) throw new Error('It isn\'t your turn');
+        move(g, a.m, a.say);
+      } else if (a.t === 'resign') g.over = { win: other(colorOf(g, 'me')), why: 'Resigned' };
+      else throw new Error('Unknown action');
+    },
+  };
+  /** The board after each move of a game: [{ pos, last, say }], beginning with the start. */
+  function look(g) {
+    let pos = Chess.START;
+    const steps = [{ pos, last: null, say: '' }];
+    for (const t of g.sans) {
+      const list = Chess.legal(pos);
+      const m = list.find((x) => Chess.san(pos, x, list) === t);
+      pos = Chess.play(pos, m);
+      const n = steps.length;
+      steps.push({ pos, last: [m.f, m.t], say: (g.says && g.says[n]) || steps[n - 1].say });
+    }
+    return steps;
+  }
+  return { together, alone, look };
+})();
+</script>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const make = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter((k) => k != null && k !== false)); return n; };
+const GLYPH = { k: '\u265A', q: '\u265B', r: '\u265C', b: '\u265D', n: '\u265E', p: '\u265F' };
+const them = () => yinsi.names[yinsi.other];
+
+let mode = ''; // 'us' or 'solo': which game is on the board
+let view = null; // the game drawn
+let sel = -1;
+let targets = [];
+let busy = 0; // which question or calculation we are waiting for
+let trouble = '';
+let back = null; // looking back at a finished game: { key, steps, at }
+let foeChoice = { level: 2, white: undefined };
+
+const us = yinsi.open({ ...Match.together, change: () => changed('us') });
+const solo = yinsi.open({ space: 'private', ...Match.alone, change: () => changed('solo') });
+const store = () => (mode === 'us' ? us : solo);
+
+function changed(which) {
+  if (mode && which !== mode) return;
+  if (!mode) return;
+  draw();
+  setTimeout(foeMoves, 0);
+}
+const myColor = (g) => (g.players.w === (mode === 'us' ? yinsi.me : 'me') ? 'w' : 'b');
+const turnOf = (g) => g.players[g.pos.w ? 'w' : 'b'];
+const myTurn = (g) => !g.over && (mode === 'us' ? turnOf(g) === yinsi.me : ['me', 'here'].includes(turnOf(g)));
+const nameOf = (who) => ({ me: yinsi.names[yinsi.me], here: 'Player two', cpu: 'Computer', ai: 'Your AI' }[who] || yinsi.names[who]);
+
+// ---------- drawing ----------
+const squares = Array.from({ length: 64 }, (_, i) => {
+  const b = make('button', { className: 'sq', tabIndex: -1 });
+  b.addEventListener('pointerdown', (e) => press(e, at(i)));
+  b.addEventListener('click', (e) => { if (e.detail === 0) tap(at(i)); }); // from the keyboard
+  b.addEventListener('keydown', (e) => {
+    const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -8, ArrowDown: 8 }[e.key];
+    if (!d || back) return; // looking back, the arrows move through the game
+    e.preventDefault();
+    const n = i + d;
+    if (n < 0 || n > 63 || (Math.abs(d) === 1 && (n >> 3) !== (i >> 3))) return;
+    squares[i].tabIndex = -1; squares[n].tabIndex = 0; squares[n].focus();
+  });
+  $('#board').append(b);
+  return b;
+});
+squares[60].tabIndex = 0;
+let flipped = false;
+const at = (i) => (flipped ? 63 - i : i);
+
+function draw() {
+  const g = store().state.game;
+  view = g;
+  if (!g) { openMenu(); return; }
+  flipped = myColor(g) === 'b';
+  if (mode === 'solo' && Object.values(g.players).includes('here')) flipped = false;
+  if (!myTurn(g)) { sel = -1; targets = []; }
+  const key = g.over ? `${mode} ${g.players.w} ${g.sans.join(' ')}` : '';
+  if (!key || !g.sans.length) back = null;
+  else if (!back || back.key !== key) { const steps = Match.look(g); back = { key, steps, at: steps.length - 1 }; }
+  const b = back ? back.steps[back.at] : g; // what the board shows
+  const inCheck = Chess.inCheck(b.pos);
+  const NAMES = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' };
+  squares.forEach((n, i) => {
+    const s = at(i);
+    const p = b.pos.b[s];
+    const to = targets.find((m) => m.t === s);
+    n.className = `sq ${((s >> 3) + s) & 1 ? 'd' : 'l'}${b.last && b.last.includes(s) ? ' last' : ''}${s === sel ? ' sel' : ''}${to ? ' to' : ''}${to && p !== '.' ? ' take' : ''}${inCheck && p === (b.pos.w ? 'K' : 'k') ? ' check' : ''}`;
+    n.replaceChildren(...[
+      p !== '.' && make('span', { className: `pc ${Chess.isW(p) ? 'w' : 'b'}`, textContent: GLYPH[p.toLowerCase()] }),
+      i >= 56 && make('span', { className: 'co f', textContent: Chess.name(s)[0] }),
+      !(i & 7) && make('span', { className: 'co r', textContent: Chess.name(s)[1] }),
+    ].filter(Boolean));
+    n.setAttribute('aria-label', `${Chess.name(s)}${p === '.' ? '' : ` ${Chess.isW(p) ? 'white' : 'black'} ${NAMES[p.toLowerCase()]}`}${to ? ', can move here' : ''}`);
+  });
+  const bottom = flipped ? 'b' : 'w';
+  person($('#bottom'), g, bottom, b.pos);
+  person($('#top'), g, bottom === 'w' ? 'b' : 'w', b.pos);
+  const list = $('#moves');
+  const cell = (s, i) => make('span', {}, back ? make('button', { textContent: s, className: back.at === i + 1 ? 'on' : '', onclick: () => go(i + 1) }) : s);
+  list.replaceChildren(...g.sans.flatMap((s, i) => (i % 2 ? [cell(s, i)] : [make('span', { textContent: `${i / 2 + 1}.` }), cell(s, i)])));
+  const on = list.querySelector('.on');
+  if (on) list.scrollTop = on.offsetTop - list.offsetTop - list.clientHeight / 2; else list.scrollTop = back ? 0 : list.scrollHeight;
+  $('#look').hidden = !back;
+  if (back) {
+    const end = back.steps.length - 1;
+    Object.assign($('#look input'), { max: end, value: back.at });
+    $('#lookAt').textContent = back.at ? `Move ${back.at} of ${end}` : 'The start';
+    document.querySelectorAll('#look button').forEach((n) => { n.disabled = +n.dataset.go < 0 ? !back.at : back.at === end; });
+  }
+  $('#say').hidden = !b.say || !Object.values(g.players).includes('ai');
+  $('#say').textContent = b.say;
+  $('#msg').textContent = message(g);
+  buttons(g);
+  const waitingFor = mode === 'us' && !g.over ? (myTurn(g) ? 'Your move' : `${them()}'s move`) : g.over ? '' : 'Your game is waiting';
+  yinsi.status(waitingFor);
+}
+
+function go(to) {
+  if (!back) return;
+  back.at = Math.max(0, Math.min(back.steps.length - 1, to));
+  draw();
+}
+
+function person(box, g, c, pos) {
+  const who = g.players[c];
+  const on = !g.over && (g.pos.w ? 'w' : 'b') === c;
+  const lead = [...pos.b].reduce((n, p) => n + ({ p: 1, n: 3, b: 3, r: 5, q: 9 }[p.toLowerCase()] || 0) * (Chess.isW(p) === (c === 'w') ? 1 : -1), 0);
+  let st = c === 'w' ? 'White' : 'Black';
+  if (on && busy && ['ai', 'cpu'].includes(who)) st = 'Thinking';
+  if (mode === 'us' && who === yinsi.other) st = yinsi.here ? 'Here now' : yinsi.connected ? 'Online, not in the game' : 'Away. Your move is delivered when they\'re back.';
+  box.className = `who${on ? ' on' : ''}`;
+  box.replaceChildren(...[make('span', { className: `chip ${c}` }), make('div', {}, make('b', { textContent: nameOf(who) }), make('div', { className: 'st', textContent: st })), lead > 0 && make('span', { className: 'taken', textContent: `+${lead}` })].filter(Boolean));
+}
+
+function message(g) {
+  if (g.over) {
+    if (!g.over.win) return `Draw. ${g.over.why}.`;
+    const won = g.players[g.over.win];
+    const you = mode === 'us' ? won === yinsi.me : won === 'me' && !Object.values(g.players).includes('here');
+    return `${you ? 'You win' : `${nameOf(won)} wins`}. ${g.over.why}.`;
+  }
+  if (trouble) return trouble;
+  if (g.draw) return g.draw === yinsi.me ? 'You offered a draw.' : `${them()} offers a draw.`;
+  if (Chess.inCheck(g.pos)) return 'Check.';
+  return myTurn(g) ? (mode === 'solo' && turnOf(g) === 'here' ? 'Player two\'s move.' : 'Your move.') : '';
+}
+
+function buttons(g) {
+  const btn = (label, fn, cls = '', title = '') => make('button', { textContent: label, onclick: fn, className: cls, title });
+  const act = (a) => store().act(a).catch((e) => { trouble = e.message; draw(); });
+  const list = [];
+  if (g.over) {
+    list.push(mode === 'us' ? btn('Play again', () => act({ t: 'start' }), 'primary') : btn('Play again', () => act({ t: 'start', foe: g.players.w === 'me' ? g.players.b : g.players.w, level: g.level, white: g.players.w !== 'me' }), 'primary'));
+  } else {
+    if (trouble && ['ai', 'cpu'].includes(turnOf(g))) list.push(btn('Try again', () => { trouble = ''; foeMoves(); draw(); }, 'primary'));
+    if (mode === 'us' && g.draw && g.draw !== yinsi.me) list.push(btn('Accept draw', () => act({ t: 'draw' }), 'primary'));
+    else if (mode === 'us' && !g.draw) list.push(btn('Draw?', () => act({ t: 'draw' }), '', 'Offer a draw'));
+    if (mode === 'solo') { const b = btn('Take back', () => { busy++; trouble = ''; act({ t: 'back' }); }); b.disabled = !g.sans.length || (turnOf(g) !== 'me' && turnOf(g) !== 'here' && g.sans.length < 1); list.push(b); }
+    list.push(btn('Resign', (e) => { const b = e.currentTarget; if (b.dataset.sure) act({ t: 'resign' }); else { b.dataset.sure = 1; b.textContent = 'Sure?'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Resign'; }, 2500); } }));
+  }
+  list.push(btn('Games', openMenu));
+  $('#btns').replaceChildren(...list);
+}
+
+// ---------- moving ----------
+function tap(s) {
+  const g = view;
+  if (!g || !myTurn(g)) return;
+  const to = targets.filter((m) => m.t === s);
+  if (to.length) { to.length > 1 ? promote(to) : commit(to[0]); return; }
+  const p = g.pos.b[s];
+  const mine = p !== '.' && Chess.isW(p) === g.pos.w;
+  sel = mine && s !== sel ? s : -1;
+  targets = sel >= 0 ? Chess.legal(g.pos).filter((m) => m.f === sel) : [];
+  draw();
+}
+function commit(m) {
+  sel = -1; targets = []; trouble = '';
+  store().act({ t: 'move', m: Chess.text(m) }).catch((e) => { trouble = `${e.message}.`; draw(); });
+}
+function promote(list) {
+  const box = $('#promo');
+  const r = squares[flipped ? 63 - list[0].t : list[0].t].getBoundingClientRect();
+  box.replaceChildren(...list.map((m) => make('button', { textContent: GLYPH[m.q], title: { q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' }[m.q], onclick: () => { box.hidden = true; commit(m); } })));
+  box.hidden = false;
+  box.style.left = `${Math.min(innerWidth - box.offsetWidth - 10, Math.max(10, r.left - 90))}px`;
+  box.style.top = `${Math.min(innerHeight - 90, r.top + 10)}px`;
+  box.firstChild.focus();
+}
+addEventListener('pointerdown', (e) => { if (!$('#promo').hidden && !$('#promo').contains(e.target)) { $('#promo').hidden = true; sel = -1; targets = []; draw(); } }, true);
+
+function press(e, s) {
+  if (e.button) return;
+  const g = view;
+  const p = g && g.pos.b[s];
+  const again = sel === s;
+  const take = targets.some((m) => m.t === s);
+  if (!again || take) tap(s);
+  if (take || !g || !myTurn(g) || p === '.' || Chess.isW(p) !== g.pos.w) return;
+  const from = { x: e.clientX, y: e.clientY };
+  let ghost = null;
+  const mv = (ev) => {
+    if (!ghost && Math.hypot(ev.clientX - from.x, ev.clientY - from.y) < 5) return;
+    if (!ghost) {
+      ghost = make('span', { id: 'drag', className: `pc ${Chess.isW(p) ? 'w' : 'b'}`, textContent: GLYPH[p.toLowerCase()] });
+      ghost.style.fontSize = `${$('#board').offsetWidth / 8 * .86}px`;
+      document.body.append(ghost);
+      const own = squares[flipped ? 63 - s : s].querySelector('.pc');
+      if (own) own.style.opacity = .25;
+    }
+    ghost.style.left = `${ev.clientX}px`; ghost.style.top = `${ev.clientY}px`;
+  };
+  const up = (ev) => {
+    removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+    if (!ghost) { if (again && !take) tap(s); return; }
+    ghost.remove();
+    const n = squares.indexOf(document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.sq'));
+    const t = n < 0 ? -1 : at(n);
+    if (targets.some((m) => m.t === t)) tap(t); else draw();
+  };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+}
+
+// ---------- the computer and your AI ----------
+async function foeMoves() {
+  const g = view;
+  if (mode !== 'solo' || !g || g.over || trouble || !$('#menu').hidden) return;
+  const who = turnOf(g);
+  if (who !== 'cpu' && who !== 'ai') return;
+  const spot = `${g.sans.length} ${Chess.fen(g.pos)}`;
+  if (foeMoves.on === spot && busy) return;
+  foeMoves.on = spot;
+  const mine = ++busy;
+  const still = () => mine === busy && mode === 'solo' && solo.state.game && `${solo.state.game.sans.length} ${Chess.fen(solo.state.game.pos)}` === spot && !solo.state.game.over;
+  draw();
+  try {
+    if (who === 'cpu') {
+      await new Promise((r) => setTimeout(r, 350)); // let the board be drawn first
+      if (!still()) return;
+      const m = g.level === 1 ? Chess.think(g.pos, { ms: 120, depth: 1, blunder: .22, seen: g.seen })
+        : await ChessEngine.pick(yinsi.run, g.pos, { ...(g.level === 2 ? { ms: 800, depth: 3, blunder: .04 } : { ms: 1000 }), seen: g.seen });
+      if (!still()) return;
+      await solo.act({ t: 'move', m: Chess.text(m), cpu: true });
+    } else await aiMove(g, still);
+  } catch (e) {
+    if (still()) trouble = who === 'ai' ? aiTrouble(e) : e.message;
+  } finally {
+    if (mine === busy) { busy = 0; foeMoves.on = ''; if (mode) draw(); }
+  }
+}
+function aiTrouble(e) {
+  const m = String(e.message);
+  if (/isn't on the line/.test(m)) return 'Your AI isn\'t on the line. Tell your Claude Code to join the Yinsi line, then try again.';
+  if (/Not allowed/.test(m)) return 'Your AI isn\'t allowed to answer Chess yet. Try again to allow it.';
+  if (/in time/.test(m)) return 'Your AI took too long. It may have stopped listening.';
+  return `${m}${/[.!]$/.test(m) ? '' : '.'}`;
+}
+async function aiMove(g, still) {
+  const list = Chess.legal(g.pos);
+  const sans = list.map((m) => Chess.san(g.pos, m, list));
+  const plain = (t) => t.replace(/[+#!?]/g, '').replace(/0/g, 'O');
+  let wrong = '';
+  for (let n = 0; n < 3; n++) {
+    const moves = g.sans.map((s, i) => (i % 2 ? s : `${i / 2 + 1}. ${s}`)).join(' ');
+    const text = `${wrong}You are playing chess as ${g.pos.w ? 'White' : 'Black'} against ${nameOf('me')}. It is your move.\nPosition (FEN): ${Chess.fen(g.pos)}\nMoves so far: ${moves || 'none'}\nLegal moves: ${sans.join(' ')}\n\nPick the strongest one you can find. Answer with one move from that list, written exactly the same way, on the first line. You may add one short, friendly remark on the second line.`;
+    const answer = await yinsi.askAI(text);
+    if (!still()) return;
+    const [first, ...rest] = answer.trim().split('\n');
+    const word = plain(first.trim().replace(/^\d+\.+\s*/, '').split(/\s+/)[0] || '');
+    let i = sans.findIndex((s) => plain(s) === word);
+    if (i < 0) i = list.findIndex((m) => Chess.text(m) === word.toLowerCase());
+    if (i >= 0) { await solo.actForAi({ t: 'move', m: Chess.text(list[i]), say: rest.join(' ').trim().slice(0, 200) }); return; }
+    wrong = `"${first.slice(0, 40)}" is not in the list of legal moves. Try again.\n\n`;
+  }
+  throw new Error('Your AI didn\'t give a legal move');
+}
+$('#look input').oninput = (e) => go(+e.target.value);
+document.querySelectorAll('#look button').forEach((n) => { n.onclick = () => go(back.at + +n.dataset.go); });
+addEventListener('keydown', (e) => {
+  const to = back && $('#menu').hidden && { ArrowLeft: back.at - 1, ArrowRight: back.at + 1, Home: 0, End: back.steps.length - 1 }[e.key];
+  if (typeof to !== 'number' || e.ctrlKey || e.altKey || e.metaKey) return;
+  e.preventDefault(); // the slider would move once more by itself
+  go(to);
+});
+yinsi.on('ai', () => { if (/isn't on the line/.test(trouble) && yinsi.ai !== 'off') { trouble = ''; foeMoves(); draw(); } });
+yinsi.on('people', () => { if (mode && $('#menu').hidden) draw(); else if (!$('#menu').hidden) openMenu(); });
+
+// ---------- choosing a game ----------
+function openMenu() {
+  const g = solo.state.game;
+  const w = us.state.wins;
+  const opt = (title, sub, fn, cls = '') => make('button', { className: `opt ${cls}`, onclick: fn }, make('div', {}, title, make('small', { textContent: sub })));
+  const seg = (items, get, set) => make('div', { className: 'seg' }, ...items.map(([label, v]) => { const b = make('button', { textContent: label, onclick: () => { set(v); openMenu(); } }); b.setAttribute('aria-pressed', get() === v); return b; }));
+  const start = (foe) => { mode = 'solo'; trouble = ''; busy++; $('#menu').hidden = true; solo.act({ t: 'start', foe, ...foeChoice }).catch((e) => { trouble = e.message; draw(); }); };
+  const usGame = us.state.game;
+  const usLine = !yinsi.together ? 'Connect with someone to play each other' : usGame && !usGame.over ? (usGame.players[usGame.pos.w ? 'w' : 'b'] === yinsi.me ? 'Your move' : 'Their move') : w.p1 + w.p2 + w.draw ? `You ${w[yinsi.me]}, ${them()} ${w[yinsi.other]}${w.draw ? `, ${w.draw} drawn` : ''}` : 'Live, or a move whenever you like';
+  const withThem = opt(`Against ${them()}`, usLine, () => { mode = 'us'; trouble = ''; busy++; $('#menu').hidden = true; if (!usGame) us.act({ t: 'start' }).catch(() => draw()); else draw(); }, yinsi.together && usGame && !usGame.over ? 'primary-ish' : '');
+  withThem.disabled = !yinsi.together;
+  $('#menuCard').replaceChildren(...[
+    make('div', { className: 'row spread' }, make('h1', { textContent: 'Chess' }), mode && view && make('button', { textContent: 'Back to the game', className: 'quiet', onclick: () => { $('#menu').hidden = true; draw(); foeMoves(); } })),
+    g && !g.over && mode !== 'solo' && opt('Carry on', `Against ${nameOf(g.players.w === 'me' ? g.players.b : g.players.w).replace('Your', 'your').replace('Computer', 'the computer').replace('Player', 'player')}, ${g.sans.length ? `${Math.ceil(g.sans.length / 2)} moves in` : 'just started'}`, () => { mode = 'solo'; $('#menu').hidden = true; draw(); foeMoves(); }),
+    withThem,
+    opt('Against your AI', { off: 'Needs your Claude Code on the Yinsi line', listening: 'Your Claude Code is on the line' }[yinsi.ai] || 'Your Claude Code is around', () => start('ai')),
+    opt('Against the computer', 'No AI, always there', () => start('cpu')),
+    opt('Two at this screen', 'Pass the mouse', () => { foeChoice.white = true; start('here'); }),
+    make('div', { className: 'row spread', style: 'flex-wrap: wrap; margin-top: 6px' }, seg([['Easy', 1], ['Medium', 2], ['Hard', 3]], () => foeChoice.level, (v) => { foeChoice.level = v; }), seg([['White', true], ['Black', false], ['Either', undefined]], () => foeChoice.white, (v) => { foeChoice.white = v; })),
+  ].filter(Boolean));
+  $('#menu').hidden = false;
+}
+Promise.all([us.ready, solo.ready]).then(() => {
+  // Straight back into the game where something is waiting for you.
+  const u = us.state.game;
+  const s = solo.state.game;
+  if (yinsi.together && u && !u.over && (yinsi.here || u.players[u.pos.w ? 'w' : 'b'] === yinsi.me)) mode = 'us';
+  else if (s && !s.over) mode = 'solo';
+  if (mode) { draw(); foeMoves(); } else openMenu();
+});
+</script>
