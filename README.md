@@ -10,7 +10,7 @@ npx yinsi-app
 
 That opens it, on Windows, Mac and Linux, with [Node.js](https://nodejs.org) 22.12 or newer. Or [download it](#download).
 
-https://github.com/user-attachments/assets/161d7d6c-5f80-4680-8a78-1c896147deca
+https://github.com/user-attachments/assets/9fb76282-9ad9-4e36-8185-d0cefd8f48c1
 
 Yinsi in 41 seconds. It starts without sound: click the loudspeaker in the video.
 
