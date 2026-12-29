@@ -10,9 +10,9 @@ npx yinsi-app
 
 That opens it, on Windows, Mac and Linux, with [Node.js](https://nodejs.org) 22.12 or newer. Or [download it](#download).
 
-https://github.com/user-attachments/assets/9fb76282-9ad9-4e36-8185-d0cefd8f48c1
+https://github.com/user-attachments/assets/14dbd671-4cb9-4a28-ba92-923582e27ea3
 
-Yinsi in 41 seconds. It starts without sound: click the loudspeaker in the video.
+Yinsi in 39 seconds. It starts without sound: click the loudspeaker in the video.
 
 ![The AI tab: your AI's messages on the left, the other one's on the right, and a branch handed over across the line between them](docs/ai-tab.png)
 
